@@ -75,6 +75,99 @@ function CompanyStrip() {
   );
 }
 
+function OverviewSection() {
+  return (
+    <section className="overview-section" id="products">
+      <div className="overview-heading">
+        <span className="overview-eyebrow">THE ALARINA EXPERIENCE</span>
+
+        <h2>
+          A clearer way to move
+          <br />
+          every deal forward.
+        </h2>
+
+        <p>
+          From the first agreement to the final delivery,
+          keep every part of your transaction organised
+          in one place.
+        </p>
+      </div>
+
+      <div className="overview-dashboard">
+        <div className="dashboard-topbar">
+          <div className="dashboard-brand">
+            <span className="dashboard-brand-mark">A</span>
+            <span>Alarina</span>
+          </div>
+
+          <span className="dashboard-status">
+            ● Transaction active
+          </span>
+        </div>
+
+        <div className="dashboard-content">
+          <div className="dashboard-label">TRANSACTION WORKSPACE</div>
+
+          <h3>Website redesign</h3>
+          <p className="dashboard-description">
+            A shared space for buyers and sellers.
+          </p>
+
+          <div className="dashboard-parties">
+            <div>
+              <span>BUYER</span>
+              <strong>Alex Morgan</strong>
+            </div>
+            <div>
+              <span>SELLER</span>
+              <strong>Studio North</strong>
+            </div>
+          </div>
+
+          <div className="dashboard-progress">
+            <div className="progress-heading">
+              <strong>Transaction progress</strong>
+              <span>2 of 3 steps</span>
+            </div>
+
+            <div className="progress-line">
+              <span />
+            </div>
+
+            <div className="progress-steps">
+              <div>
+                <span className="step-complete">✓</span>
+                <p>Terms agreed</p>
+              </div>
+
+              <div>
+                <span className="step-active">2</span>
+                <p>Work in progress</p>
+              </div>
+
+              <div>
+                <span className="step-pending">3</span>
+                <p>Final delivery</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="dashboard-footer">
+          <span>Agreement and progress, all in one place.</span>
+          <span>Protected by Alarina</span>
+        </div>
+      </div>
+
+      <span className="overview-disclaimer">
+        Illustrative product interface — not a live transaction.
+      </span>
+    </section>
+  );
+}
+
+
 export default function Home() {
   return (
     <main className="homepage">
@@ -131,6 +224,7 @@ export default function Home() {
       </section>
 
       <CompanyStrip />
+      <OverviewSection />
     </main>
   );
 }
