@@ -1,230 +1,159 @@
+import Link from "next/link";
+import { SiteFooter, SiteNav } from "@/components/site-chrome";
+import { HeroSteps, ScrambleText } from "@/components/motion";
+import {
+  CtaSection,
+  FaqSection,
+  FeatureRows,
+  PricingSection,
+  ProtectionSection,
+} from "@/components/home-sections";
 
-const companies = [
-  "Meta",
-  "DOORDASH",
-  "OpenAI",
-  "SPACEX",
-  "The Weather Company",
-  "Polymarket",
+const steps = [
+  { title: "Agree on terms", text: "with Alarina Offer: price, timeline and what counts as delivered." },
+  { title: "Buyer pays Alarina", text: "and we hold it, so the seller knows the money is there." },
+  { title: "Seller delivers", text: "the work or the item, with a note or proof of delivery." },
+  { title: "Payment is released", text: "once the buyer confirms. Deal closed, nobody went first." },
 ];
 
-function BridgeMark() {
+// The kinds of people Alarina is for, set as wordmarks (not customer logos).
+const audiences = [
+  { name: "Freelancers", style: "wm-serif" },
+  { name: "AGENCIES", style: "wm-wide" },
+  { name: "online sellers", style: "wm-lower" },
+  { name: "Marketplaces", style: "wm-bold" },
+  { name: "Car dealers", style: "wm-italic" },
+  { name: "LANDLORDS", style: "wm-mono" },
+];
+
+function HeroVisual() {
   return (
-    <div className="bridge-mark" aria-label="Alarina bridge symbol">
-      <svg
-        viewBox="0 0 320 220"
-        role="img"
-        aria-hidden="true"
-      >
+    <div className="hero-visual" aria-hidden="true">
+      <div className="hero-halo" />
+      <svg className="hero-prism" viewBox="0 0 600 400">
         <defs>
-          <linearGradient id="bridge-gradient" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#171717" />
-            <stop offset="100%" stopColor="#526b8c" />
+          <linearGradient id="prism-edge" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#0a0a0a" />
+            <stop offset="55%" stopColor="#3a4a63" />
+            <stop offset="100%" stopColor="#9aa8bd" />
           </linearGradient>
+          <linearGradient id="prism-face" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#ffffff" stopOpacity="0.9" />
+            <stop offset="100%" stopColor="#e9edf3" stopOpacity="0.6" />
+          </linearGradient>
+          <radialGradient id="prism-core">
+            <stop offset="0%" stopColor="#ffffff" />
+            <stop offset="60%" stopColor="#c9d3e2" />
+            <stop offset="100%" stopColor="#c9d3e2" stopOpacity="0" />
+          </radialGradient>
         </defs>
 
-        {/* Two sides of a transaction */}
-        <circle cx="36" cy="110" r="10" fill="#171717" />
-        <circle cx="284" cy="110" r="10" fill="#171717" />
+        {/* Flow lines: buyer → held centre → seller */}
+        <path className="flow flow-a" d="M130 250 C 200 250, 220 200, 300 200" />
+        <path className="flow flow-b" d="M300 200 C 380 200, 400 250, 470 250" />
+        <path className="flow-base" d="M130 250 C 200 250, 220 200, 300 200 C 380 200, 400 250, 470 250" />
 
-        {/* Connecting bridge */}
-        <path
-          d="M46 110 H105 L160 48 L215 110 H274"
-          fill="none"
-          stroke="url(#bridge-gradient)"
-          strokeWidth="7"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <path
-          d="M105 110 L160 172 L215 110"
-          fill="none"
-          stroke="url(#bridge-gradient)"
-          strokeWidth="7"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
+        {/* Concentric diamonds: the "vault" */}
+        <g className="prism-rings">
+          <path className="ring ring-1" d="M300 60 L440 200 L300 340 L160 200 Z" />
+          <path className="ring ring-2" d="M300 95 L405 200 L300 305 L195 200 Z" />
+          <path className="ring ring-3" d="M300 130 L370 200 L300 270 L230 200 Z" />
+        </g>
+        <path className="prism-face" d="M300 130 L370 200 L300 270 L230 200 Z" />
+        <circle className="prism-core" cx="300" cy="200" r="46" />
+        <rect className="prism-lock" x="290" y="194" width="20" height="16" rx="3" />
+        <path className="prism-shackle" d="M294 194 v-5 a6 6 0 0 1 12 0 v5" />
 
-        {/* Central connection */}
-        <circle cx="160" cy="110" r="13" fill="#171717" />
-        <circle cx="160" cy="110" r="5" fill="white" />
+        {/* The two parties */}
+        <circle className="party" cx="130" cy="250" r="7" />
+        <circle className="party" cx="470" cy="250" r="7" />
+        <circle className="party-pulse" cx="130" cy="250" r="7" />
+        <circle className="party-pulse party-pulse-b" cx="470" cy="250" r="7" />
       </svg>
-    </div>
-  );
-}
-
-function CompanyStrip() {
-  return (
-    <div className="company-strip" aria-label="Company names">
-      <div className="company-track">
-        {[...companies, ...companies].map((company, index) => (
-          <div className="company-name" key={`${company}-${index}`}>
-            {company === "The Weather Company" ? (
-              <span className="weather-name">
-                The <strong>Weather</strong>
-                <br />
-                Company
-              </span>
-            ) : (
-              company
-            )}
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function OverviewSection() {
-  return (
-    <section className="overview-section" id="products">
-      <div className="overview-heading">
-        <span className="overview-eyebrow">THE ALARINA EXPERIENCE</span>
-
-        <h2>
-          A clearer way to move
-          <br />
-          every deal forward.
-        </h2>
-
-        <p>
-          From the first agreement to the final delivery,
-          keep every part of your transaction organised
-          in one place.
-        </p>
-      </div>
-
-      <div className="overview-dashboard">
-        <div className="dashboard-topbar">
-          <div className="dashboard-brand">
-            <span className="dashboard-brand-mark">A</span>
-            <span>Alarina</span>
-          </div>
-
-          <span className="dashboard-status">
-            ● Transaction active
-          </span>
-        </div>
-
-        <div className="dashboard-content">
-          <div className="dashboard-label">TRANSACTION WORKSPACE</div>
-
-          <h3>Website redesign</h3>
-          <p className="dashboard-description">
-            A shared space for buyers and sellers.
-          </p>
-
-          <div className="dashboard-parties">
-            <div>
-              <span>BUYER</span>
-              <strong>Alex Morgan</strong>
-            </div>
-            <div>
-              <span>SELLER</span>
-              <strong>Studio North</strong>
-            </div>
-          </div>
-
-          <div className="dashboard-progress">
-            <div className="progress-heading">
-              <strong>Transaction progress</strong>
-              <span>2 of 3 steps</span>
-            </div>
-
-            <div className="progress-line">
-              <span />
-            </div>
-
-            <div className="progress-steps">
-              <div>
-                <span className="step-complete">✓</span>
-                <p>Terms agreed</p>
-              </div>
-
-              <div>
-                <span className="step-active">2</span>
-                <p>Work in progress</p>
-              </div>
-
-              <div>
-                <span className="step-pending">3</span>
-                <p>Final delivery</p>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="dashboard-footer">
-          <span>Agreement and progress, all in one place.</span>
-          <span>Protected by Alarina</span>
-        </div>
-      </div>
-
-      <span className="overview-disclaimer">
-        Illustrative product interface — not a live transaction.
+      <span className="hero-visual-label">
+        <span className="hvl-a">Held in the middle</span>
       </span>
-    </section>
+    </div>
   );
 }
 
+function AudienceStrip() {
+  const items = audiences.map((a) => (
+    <span key={a.name} className={`wordmark ${a.style}`}>
+      {a.name}
+    </span>
+  ));
+  return (
+    <div className="audience" aria-label="Who uses Alarina">
+      <div className="audience-row">{items}</div>
+      <div className="marquee">
+        <div className="marquee-track">{items}</div>
+        <div className="marquee-track" aria-hidden="true">
+          {items}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export default function Home() {
   return (
-    <main className="homepage">
-      <nav className="navbar">
-        <div className="nav-left">
-          <a href="/" className="brand" aria-label="Alarina home">
-            <span className="brand-mark">A</span>
-          </a>
+    <div className="homepage">
+      <SiteNav />
 
-          <div className="nav-links">
-            <a href="#products">Products <span>⌄</span></a>
-            <a href="#resources">Resources <span>⌄</span></a>
-            <a href="#enterprise">Enterprise</a>
-            <a href="#pricing">Pricing</a>
+      <main>
+        <div className="announce">
+          <span className="announce-badge">New</span>
+          <span className="announce-text">Alarina Offer: negotiate price and terms before you pay</span>
+          <Link href="/#offer" className="announce-link">
+            See how it works
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
+            </svg>
+          </Link>
+        </div>
+
+        <section className="hero" id="how-it-works">
+          <div className="hero-stage">
+            <HeroVisual />
+
+            <header className="hero-copy">
+              <h1>Escrow for every deal</h1>
+              <p className="hero-sub hero-sub-mobile">
+                <ScrambleText
+                  phrases={[
+                    "For buyers who pay on delivery",
+                    "For sellers who get paid for sure",
+                    "For marketplaces built on trust",
+                  ]}
+                />
+              </p>
+              <div className="hero-actions">
+                <Link href="/signup" className="btn-pill btn-pill-primary btn-pill-lg">
+                  Start a transaction
+                </Link>
+                <Link href="/demo" className="btn-pill btn-pill-secondary btn-pill-lg">
+                  Talk to our team
+                </Link>
+              </div>
+            </header>
+
+            <div className="hero-aside">
+              <HeroSteps items={steps} />
+            </div>
           </div>
-        </div>
 
-        <div className="nav-actions">
-          <a href="#demo" className="nav-button nav-button-light">
-            Get a Demo
-          </a>
-          <a href="#login" className="nav-button nav-button-light">
-            Log In
-          </a>
-          <a href="#signup" className="nav-button nav-button-dark">
-            Sign Up
-          </a>
-        </div>
-      </nav>
+          <AudienceStrip />
+        </section>
 
-      <section className="hero">
-        <div className="hero-copy">
-          <h1>A trusted middle ground for every deal.</h1>
+        <FeatureRows />
+        <ProtectionSection />
+        <PricingSection />
+        <FaqSection />
+        <CtaSection />
+      </main>
 
-          <div className="hero-actions">
-            <a href="#signup" className="primary-button">
-              Start a transaction
-            </a>
-            <a href="#how-it-works" className="secondary-button">
-              How it works
-            </a>
-          </div>
-        </div>
-
-        <div className="hero-visual">
-          <BridgeMark />
-        </div>
-
-        <div className="hero-benefits">
-          <p>For buying and selling with confidence</p>
-          <p>To agree on terms and track fulfilment</p>
-          <p>With evidence and support when things go wrong</p>
-        </div>
-      </section>
-
-      <CompanyStrip />
-      <OverviewSection />
-    </main>
+      <SiteFooter />
+    </div>
   );
 }
