@@ -20,7 +20,7 @@ import type {
  * This file only saves and loads. Whether a move is allowed is decided in deal-rules.ts.
  */
 
-export { alarinaFee, formatNaira, otherRole } from "./deal-rules";
+export { alarinaFee, claimableFrom, formatNaira, otherRole } from "./deal-rules";
 export type { Role, Transaction, TransactionStatus } from "./deal-rules";
 
 /* ---------- tiny localStorage-backed store ---------- */
@@ -75,7 +75,7 @@ function createStore<T>(key: string, initial: () => T, serverValue: T) {
 const NO_TRANSACTIONS: Transaction[] = [];
 
 const transactionStore = createStore<Transaction[]>(
-  "alarina.transactions.v2",
+  "alarina.transactions.v3",
   seedTransactions,
   NO_TRANSACTIONS,
 );
@@ -169,6 +169,9 @@ export const markDelivered = (id: string, as: Role, note: string) =>
 export const confirmDelivery = (id: string, as: Role) =>
   apply(id, (t, ctx) => rules.confirmDelivery(t, as, ctx));
 
+export const claimPayment = (id: string, as: Role) =>
+  apply(id, (t, ctx) => rules.claimPayment(t, as, ctx));
+
 export const openDispute = (id: string, as: Role, reason: string, details: string) =>
   apply(id, (t, ctx) => rules.openDispute(t, as, reason, details, ctx));
 
@@ -199,6 +202,7 @@ function seedTransactions(): Transaction[] {
       sellerName: "Studio North",
       createdBy: "buyer",
       amount: 250000,
+      fee: 3750,
       days: 14,
       status: "in_progress",
       createdAt: daysAgo(6),
@@ -222,6 +226,7 @@ function seedTransactions(): Transaction[] {
       sellerName: "Tunde Bakare",
       createdBy: "seller",
       amount: 1150000,
+      fee: 17250,
       days: 3,
       status: "negotiating",
       createdAt: daysAgo(1),
@@ -244,10 +249,12 @@ function seedTransactions(): Transaction[] {
       sellerName: "Alex Morgan",
       createdBy: "buyer",
       amount: 85000,
+      fee: 1275,
       days: 7,
       status: "completed",
       createdAt: daysAgo(20),
       deliveryNote: "Final files shared via Google Drive link in chat.",
+      deliveredAt: daysAgo(13),
       offers: [
         { id: "o_g1", by: "buyer", amount: 85000, days: 7, note: "", status: "accepted", at: daysAgo(20) },
       ],

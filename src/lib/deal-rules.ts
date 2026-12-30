@@ -50,11 +50,14 @@ export type Transaction = {
   sellerName: string;
   createdBy: Role;
   amount: number;
+  /** Kept with the deal, so changing our prices later never changes a deal people agreed to. */
+  fee: number;
   days: number;
   status: TransactionStatus;
   offers: Offer[];
   events: ActivityEvent[];
   deliveryNote?: string;
+  deliveredAt?: string;
   dispute?: Dispute;
   createdAt: string;
 };
@@ -89,6 +92,15 @@ export function alarinaFee(amount: number) {
 
 export function formatNaira(amount: number) {
   return "₦" + amount.toLocaleString("en-NG");
+}
+
+/** How long the buyer has to check a delivery before the seller can claim the money. */
+export const CLAIM_AFTER_DAYS = 3;
+
+/** When the seller may claim the money, or null when there is no delivery waiting. */
+export function claimableFrom(t: Transaction) {
+  if (t.status !== "delivered" || !t.deliveredAt) return null;
+  return new Date(Date.parse(t.deliveredAt) + CLAIM_AFTER_DAYS * 24 * 60 * 60 * 1000);
 }
 
 /* ---------- helpers ---------- */
@@ -153,6 +165,7 @@ export function createDeal(input: NewDeal, ctx: Context): RuleResult {
     sellerName: role === "seller" ? me : other,
     createdBy: role,
     amount,
+    fee: alarinaFee(amount),
     days,
     status: "negotiating",
     createdAt: ctx.at,
@@ -193,7 +206,14 @@ export function respondToOffer(
   }
   return allow(
     withEvent(
-      { ...t, offers: closeOffer(t.offers, "accepted"), amount, days, status: "awaiting_payment" },
+      {
+        ...t,
+        offers: closeOffer(t.offers, "accepted"),
+        amount,
+        fee: alarinaFee(amount),
+        days,
+        status: "awaiting_payment",
+      },
       ctx,
       as,
       `Accepted the offer of ${formatNaira(amount)} for ${days} days. Terms are agreed.`,
@@ -215,7 +235,13 @@ export function counterOffer(
   };
   return allow(
     withEvent(
-      { ...t, offers: [...closeOffer(t.offers, "countered"), offer] },
+      {
+        ...t,
+        offers: [...closeOffer(t.offers, "countered"), offer],
+        amount,
+        fee: alarinaFee(amount),
+        days,
+      },
       ctx,
       as,
       `Sent a counter-offer of ${formatNaira(amount)} for ${days} days.`,
@@ -247,7 +273,7 @@ export function fundDeal(t: Transaction, as: Role, ctx: Context): RuleResult {
     { ...t, status: "in_progress" },
     ctx,
     "buyer",
-    `Paid ${formatNaira(t.amount + alarinaFee(t.amount))} into Alarina (simulated).`,
+    `Paid ${formatNaira(t.amount + t.fee)} into Alarina (simulated).`,
   );
   return allow(
     withEvent(
@@ -264,7 +290,7 @@ export function markDelivered(t: Transaction, as: Role, note: string, ctx: Conte
   if (t.status !== "in_progress") return refuse("This deal isn't waiting for a delivery.");
   return allow(
     withEvent(
-      { ...t, status: "delivered", deliveryNote: note },
+      { ...t, status: "delivered", deliveryNote: note, deliveredAt: ctx.at },
       ctx,
       "seller",
       `Marked the work as delivered${note ? `: “${note}”` : "."}`,
@@ -275,19 +301,36 @@ export function markDelivered(t: Transaction, as: Role, note: string, ctx: Conte
 export function confirmDelivery(t: Transaction, as: Role, ctx: Context): RuleResult {
   if (as !== "buyer") return refuse("Only the buyer can release the payment.");
   if (t.status !== "delivered") return refuse("There is no delivery to confirm.");
-  const confirmed = withEvent(
-    { ...t, status: "completed" },
-    ctx,
-    "buyer",
-    "Confirmed delivery and approved the release of payment.",
-  );
   return allow(
-    withEvent(
-      confirmed,
+    release(t, ctx, "buyer", "Confirmed delivery and approved the release of payment."),
+  );
+}
+
+/** The way out when the buyer goes quiet. A dispute stops it, because the deal is no longer "delivered". */
+export function claimPayment(t: Transaction, as: Role, ctx: Context): RuleResult {
+  if (as !== "seller") return refuse("Only the seller can claim the payment.");
+  const from = claimableFrom(t);
+  if (!from) return refuse("There is no delivery waiting for an answer.");
+  if (Date.parse(ctx.at) < from.getTime()) {
+    return refuse(`You can claim the payment ${CLAIM_AFTER_DAYS} days after delivery.`);
+  }
+  return allow(
+    release(
+      t,
       ctx,
-      "alarina",
-      `Released ${formatNaira(t.amount)} to ${t.sellerName} (simulated).`,
+      "seller",
+      `Claimed the payment. The buyer didn't answer within ${CLAIM_AFTER_DAYS} days of delivery.`,
     ),
+  );
+}
+
+/** Finishes a deal in the seller's favour, and records who asked for it. */
+function release(t: Transaction, ctx: Context, by: Role, why: string) {
+  return withEvent(
+    withEvent({ ...t, status: "completed" }, ctx, by, why),
+    ctx,
+    "alarina",
+    `Released ${formatNaira(t.amount)} to ${t.sellerName} (simulated).`,
   );
 }
 
@@ -356,7 +399,7 @@ export function resolveDispute(
   const text =
     outcome === "released"
       ? `Dispute resolved in the seller's favour. Released ${formatNaira(t.amount)} to ${t.sellerName} (simulated).`
-      : `Dispute resolved in the buyer's favour. Refunded ${formatNaira(t.amount)} to ${t.buyerName} (simulated).`;
+      : `Dispute resolved in the buyer's favour. Refunded ${formatNaira(t.amount + t.fee)} to ${t.buyerName}, including the fee (simulated).`;
   const message: ActivityEvent = { id: ctx.newId("m_"), at: ctx.at, by: "alarina", text };
   return allow(
     withEvent(

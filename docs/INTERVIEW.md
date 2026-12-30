@@ -21,6 +21,13 @@ A refused move is normal, not a crash. TypeScript makes the caller check `ok` be
 **How do you know the tests are good?**
 They try every action, at every stage, as both the buyer and the seller. Only the moves on one short list may pass. I also removed each check on purpose to see if a test failed. One didn't, so that case got its own test.
 
+**What if the buyer never confirms?**
+Three days after delivery the seller can claim the money. A dispute stops that, because the deal is no longer in the "delivered" stage.
+*Trade-off:* the seller has to click. An automatic release would need a job that runs on a timer, and that can fail quietly.
+
+**Why is the fee saved on the deal?**
+If we change our prices, old deals must keep the fee both people agreed to. A refund gives back exactly what was paid.
+
 **Is this secure now?**
 No. It still runs in the browser, where anyone can change the code. The server has to run the same rules and work out who you are by itself.
 

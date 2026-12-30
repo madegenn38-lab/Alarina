@@ -5,8 +5,9 @@ import { use, useState, type FormEvent, type ReactNode } from "react";
 import { useUser } from "@/lib/auth";
 import {
   addDisputeMessage,
-  alarinaFee,
   cancelTransaction,
+  claimPayment,
+  claimableFrom,
   confirmDelivery,
   counterOffer,
   formatDate,
@@ -126,7 +127,7 @@ function Detail({ t, defaultRole }: { t: Transaction; defaultRole: Role }) {
               </div>
               <div>
                 <dt>Alarina fee</dt>
-                <dd>{formatNaira(alarinaFee(t.amount))}</dd>
+                <dd>{formatNaira(t.fee)}</dd>
               </div>
               <div>
                 <dt>Delivery time</dt>
@@ -162,7 +163,7 @@ function Detail({ t, defaultRole }: { t: Transaction; defaultRole: Role }) {
 
 function ActionPanel({ t, as }: { t: Transaction; as: Role }) {
   const other = partyName(t, otherRole(as));
-  const total = t.amount + alarinaFee(t.amount);
+  const total = t.amount + t.fee;
 
   switch (t.status) {
     case "negotiating": {
@@ -199,7 +200,7 @@ function ActionPanel({ t, as }: { t: Transaction; as: Role }) {
             </div>
             <div>
               <span>Alarina fee</span>
-              <span>{formatNaira(alarinaFee(t.amount))}</span>
+              <span>{formatNaira(t.fee)}</span>
             </div>
             <div className="summary-total">
               <span>You pay</span>
@@ -251,10 +252,7 @@ function ActionPanel({ t, as }: { t: Transaction; as: Role }) {
           <ReportProblem t={t} as={as} />
         </Panel>
       ) : (
-        <Panel tone="waiting" title={`Waiting for ${t.buyerName} to confirm`}>
-          <p>You marked this as delivered. The payment is released as soon as the buyer confirms.</p>
-          <ReportProblem t={t} as={as} />
-        </Panel>
+        <WaitingForBuyer t={t} />
       );
 
     case "disputed":
@@ -273,7 +271,7 @@ function ActionPanel({ t, as }: { t: Transaction; as: Role }) {
           <p>
             {t.dispute?.outcome === "released"
               ? `The dispute was decided in the seller's favour and ${formatNaira(t.amount)} was released to ${t.sellerName}.`
-              : `${t.buyerName} confirmed the delivery and ${formatNaira(t.amount)} was released to ${t.sellerName}.`}
+              : `${formatNaira(t.amount)} was released to ${t.sellerName}.`}
           </p>
         </Panel>
       );
@@ -283,7 +281,7 @@ function ActionPanel({ t, as }: { t: Transaction; as: Role }) {
         <Panel tone="muted" title="Transaction closed">
           <p>
             {t.dispute?.outcome === "refunded"
-              ? `The dispute was decided in the buyer's favour and ${t.buyerName} was refunded.`
+              ? `The dispute was decided in the buyer's favour and ${t.buyerName} was refunded ${formatNaira(t.amount + t.fee)}, including the fee.`
               : "This transaction was cancelled before any payment was made."}
           </p>
         </Panel>
@@ -406,6 +404,31 @@ function MarkDelivered({ t }: { t: Transaction }) {
           </button>
         </div>
       </form>
+      <ReportProblem t={t} as="seller" />
+    </Panel>
+  );
+}
+
+function WaitingForBuyer({ t }: { t: Transaction }) {
+  const [now] = useState(Date.now);
+  const from = claimableFrom(t);
+  const canClaim = from !== null && now >= from.getTime();
+
+  return (
+    <Panel tone={canClaim ? "action" : "waiting"} title={`Waiting for ${t.buyerName} to confirm`}>
+      <p>
+        You marked this as delivered. The payment is released as soon as the buyer confirms.{" "}
+        {canClaim
+          ? "They haven't answered in time, so you can claim it now."
+          : from && `If they don't answer, you can claim it yourself from ${formatDateTime(from.toISOString())}.`}
+      </p>
+      {canClaim && (
+        <div className="panel-actions">
+          <button type="button" className="btn btn-green" onClick={() => claimPayment(t.id, "seller")}>
+            Claim {formatNaira(t.amount)}
+          </button>
+        </div>
+      )}
       <ReportProblem t={t} as="seller" />
     </Panel>
   );

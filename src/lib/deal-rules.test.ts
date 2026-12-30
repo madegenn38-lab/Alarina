@@ -3,6 +3,7 @@ import {
   addDisputeMessage,
   alarinaFee,
   cancelDeal,
+  claimPayment,
   confirmDelivery,
   counterOffer,
   createDeal,
@@ -24,6 +25,12 @@ const ctx: Context = {
   at: "2026-12-30T10:00:00.000Z",
   newId: (prefix) => `${prefix}${++count}`,
 };
+
+/** The same context, some days after everything else happened. */
+const later = (days: number): Context => ({
+  ...ctx,
+  at: new Date(Date.parse(ctx.at) + days * 24 * 60 * 60 * 1000).toISOString(),
+});
 
 const input: NewDeal = {
   title: "Website redesign",
@@ -82,6 +89,7 @@ describe("who can do what, at every stage", () => {
     pay: (t, as) => fundDeal(t, as, ctx),
     deliver: (t, as) => markDelivered(t, as, "Sent", ctx),
     confirm: (t, as) => confirmDelivery(t, as, ctx),
+    claim: (t, as) => claimPayment(t, as, later(3)),
     dispute: (t, as) => openDispute(t, as, "Not delivered", "", ctx),
     message: (t, as) => addDisputeMessage(t, as, "Here is proof", ctx),
     resolve: (t, as) => resolveDispute(t, as, "released", ctx),
@@ -99,6 +107,7 @@ describe("who can do what, at every stage", () => {
     "buyer pay awaiting_payment",
     "seller deliver in_progress",
     "buyer confirm delivered",
+    "seller claim delivered",
     "buyer dispute in_progress",
     "seller dispute in_progress",
     "buyer dispute delivered",
@@ -150,6 +159,16 @@ describe("agreeing on terms", () => {
     expect(ok(respondToOffer(countered, "buyer", "accept", ctx))).toMatchObject({
       status: "awaiting_payment",
       amount: 90_000,
+      fee: 1_350,
+      days: 5,
+    });
+  });
+
+  it("shows the newest offer as the deal's price while people negotiate", () => {
+    expect(ok(counterOffer(dealAt("negotiating"), "seller", terms, ctx))).toMatchObject({
+      status: "negotiating",
+      amount: 90_000,
+      fee: 1_350,
       days: 5,
     });
   });
@@ -198,12 +217,43 @@ describe("money", () => {
     expect(eventsSaying(done, "Released")).toBe(1);
     expect(confirmDelivery(done, "buyer", ctx).ok).toBe(false);
   });
+
+  it("uses the fee people agreed to, even if our prices change later", () => {
+    const agreed = { ...dealAt("awaiting_payment"), fee: 700 };
+    expect(ok(fundDeal(agreed, "buyer", ctx)).events.at(-2)?.text).toContain("₦100,700");
+    const disputed = { ...dealAt("disputed"), fee: 700 };
+    expect(ok(resolveDispute(disputed, "admin", "refunded", ctx)).events.at(-1)?.text).toContain("₦100,700");
+  });
+});
+
+describe("claiming the payment when the buyer goes quiet", () => {
+  it("is refused until exactly 3 days after delivery", () => {
+    const delivered = dealAt("delivered");
+    expect(claimPayment(delivered, "seller", later(2.999)).ok).toBe(false);
+    const claimed = ok(claimPayment(delivered, "seller", later(3)));
+    expect(claimed.status).toBe("completed");
+    expect(eventsSaying(claimed, "Released ₦100,000 to Sade")).toBe(1);
+  });
+
+  it("is refused once the buyer has opened a dispute", () => {
+    const disputed = ok(openDispute(dealAt("delivered"), "buyer", "Not as described", "", ctx));
+    expect(claimPayment(disputed, "seller", later(30)).ok).toBe(false);
+  });
+
+  it("is refused after the buyer has confirmed", () => {
+    expect(claimPayment(dealAt("completed"), "seller", later(30)).ok).toBe(false);
+  });
+
+  it("is refused when we don't know the delivery date", () => {
+    const undated = { ...dealAt("delivered"), deliveredAt: undefined };
+    expect(claimPayment(undated, "seller", later(30)).ok).toBe(false);
+  });
 });
 
 describe("disputes", () => {
   it.each([
     ["released", "completed", "Released ₦100,000 to Sade"],
-    ["refunded", "cancelled", "Refunded ₦100,000 to Bola"],
+    ["refunded", "cancelled", "Refunded ₦101,500 to Bola, including the fee"],
   ] as const)("lets an admin decide: %s", (outcome, status, text) => {
     const closed = ok(resolveDispute(dealAt("disputed"), "admin", outcome, ctx));
     expect(closed.status).toBe(status);
