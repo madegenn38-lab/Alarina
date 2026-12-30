@@ -84,7 +84,7 @@ Before 3 January:
 5. [x] API: create, list, open and move a deal
 6. [x] Connect the screens to the API, with invite links
 7. [x] CI: lint, tests and build on every push and pull request
-8. [ ] README
+8. [x] README
 
 After that, or earlier if there is time:
 
