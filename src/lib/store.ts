@@ -4,6 +4,7 @@ import { useSyncExternalStore } from "react";
 import * as rules from "./deal-rules";
 import type {
   Context,
+  Move,
   NewDeal,
   Role,
   RuleResult,
@@ -12,10 +13,8 @@ import type {
 } from "./deal-rules";
 
 /*
- * Prototype data layer.
- * Everything lives in the browser's localStorage: there is no backend,
- * and no real money. Swap this module for API calls when the server is ready.
- * Accounts are real and live in auth.ts.
+ * The demo account's deals. They live in this browser's localStorage, so visitors can try
+ * everything without signing up. Real accounts use the API instead: see deals.ts.
  *
  * This file only saves and loads. Whether a move is allowed is decided in deal-rules.ts.
  */
@@ -132,55 +131,21 @@ export function partyName(t: Transaction, role: Role | "alarina") {
 
 const context = (): Context => ({ at: new Date().toISOString(), newId: uid });
 
-/** Runs a rule on one deal and saves the result, unless the rule refuses. */
-function apply(id: string, rule: (t: Transaction, ctx: Context) => RuleResult): RuleResult {
-  const deals = transactionStore.get();
-  const deal = deals.find((t) => t.id === id);
-  if (!deal) return { ok: false, error: "We couldn't find that transaction." };
-  const result = rule(deal, context());
-  if (result.ok) transactionStore.set(deals.map((t) => (t.id === id ? result.deal : t)));
-  return result;
-}
-
 export function createTransaction(input: NewDeal): RuleResult {
   const result = rules.createDeal(input, context());
   if (result.ok) transactionStore.set([result.deal, ...transactionStore.get()]);
   return result;
 }
 
-export const respondToOffer = (id: string, as: Role, response: "accept" | "decline") =>
-  apply(id, (t, ctx) => rules.respondToOffer(t, as, response, ctx));
-
-export const counterOffer = (
-  id: string,
-  as: Role,
-  terms: { amount: number; days: number; note: string },
-) => apply(id, (t, ctx) => rules.counterOffer(t, as, terms, ctx));
-
-export const cancelTransaction = (id: string, as: Role) =>
-  apply(id, (t, ctx) => rules.cancelDeal(t, as, ctx));
-
-export const fundTransaction = (id: string, as: Role) =>
-  apply(id, (t, ctx) => rules.fundDeal(t, as, ctx));
-
-export const markDelivered = (id: string, as: Role, note: string) =>
-  apply(id, (t, ctx) => rules.markDelivered(t, as, note, ctx));
-
-export const confirmDelivery = (id: string, as: Role) =>
-  apply(id, (t, ctx) => rules.confirmDelivery(t, as, ctx));
-
-export const claimPayment = (id: string, as: Role) =>
-  apply(id, (t, ctx) => rules.claimPayment(t, as, ctx));
-
-export const openDispute = (id: string, as: Role, reason: string, details: string) =>
-  apply(id, (t, ctx) => rules.openDispute(t, as, reason, details, ctx));
-
-export const addDisputeMessage = (id: string, as: Role, text: string) =>
-  apply(id, (t, ctx) => rules.addDisputeMessage(t, as, text, ctx));
-
-/** Demo only: plays the part of the Alarina reviewer. */
-export const resolveDisputeAsReviewer = (id: string, outcome: "released" | "refunded") =>
-  apply(id, (t, ctx) => rules.resolveDispute(t, "admin", outcome, ctx));
+/** Runs the rule for a move and saves the result, unless the rule refuses. */
+export function moveTransaction(id: string, as: Role | "admin", move: Move): RuleResult {
+  const deals = transactionStore.get();
+  const deal = deals.find((t) => t.id === id);
+  if (!deal) return { ok: false, error: "We couldn't find that deal." };
+  const result = rules.makeMove(deal, as, move, context());
+  if (result.ok) transactionStore.set(deals.map((t) => (t.id === id ? result.deal : t)));
+  return result;
+}
 
 /* ---------- seed data ---------- */
 

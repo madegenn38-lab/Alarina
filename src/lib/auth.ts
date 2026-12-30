@@ -11,10 +11,16 @@ import { getSupabase } from "./supabase";
  * This only decides what the screens show. The server must check the login token itself.
  */
 
-export type User = { name: string; email: string };
+export type User = { id: string; name: string; email: string; isDemo: boolean };
 
-export const DEMO_USER: User = { name: "Alex Morgan", email: "alex@example.com" };
+export const DEMO_USER: User = {
+  id: "demo",
+  name: "Alex Morgan",
+  email: "alex@example.com",
+  isDemo: true,
+};
 const DEMO_KEY = "alarina.demo.v1";
+const INVITE_KEY = "alarina.invite.v1";
 
 let user: User | null | undefined; // undefined until we have checked
 let started = false;
@@ -23,7 +29,8 @@ const listeners = new Set<() => void>();
 function readUser(session: Session | null): User | null {
   if (session) {
     const email = session.user.email ?? "";
-    return { name: String(session.user.user_metadata.name || email.split("@")[0]), email };
+    const name = String(session.user.user_metadata.name || email.split("@")[0]);
+    return { id: session.user.id, name, email, isDemo: false };
   }
   return window.localStorage.getItem(DEMO_KEY) ? DEMO_USER : null;
 }
@@ -52,6 +59,30 @@ export function useUser() {
   return useSyncExternalStore(subscribe, () => user, () => undefined);
 }
 
+/** Proves to our server who is asking. Supabase renews it when it is about to expire. */
+export async function accessToken() {
+  const { data } = (await getSupabase()?.auth.getSession()) ?? {};
+  return data?.session?.access_token ?? "";
+}
+
+/* ---------- invites opened before logging in ---------- */
+
+export function rememberInvite(code: string) {
+  window.localStorage.setItem(INVITE_KEY, code);
+}
+
+/** Where to go after logging in: the invite they came for, or their deals. */
+function afterLogin() {
+  const code = window.localStorage.getItem(INVITE_KEY);
+  return code ? `/app/join/${encodeURIComponent(code)}` : "/app";
+}
+
+export function takeAfterLogin() {
+  const path = afterLogin();
+  window.localStorage.removeItem(INVITE_KEY);
+  return path;
+}
+
 /* ---------- actions: each returns an error to show, or null ---------- */
 
 const NOT_SET_UP = "Accounts aren't set up on this copy of Alarina. Use the demo account instead.";
@@ -75,7 +106,7 @@ export async function signUp(name: string, email: string, password: string) {
   const { data, error } = await supabase.auth.signUp({
     email,
     password,
-    options: { data: { name }, emailRedirectTo: `${window.location.origin}/app` },
+    options: { data: { name }, emailRedirectTo: window.location.origin + afterLogin() },
   });
   // No session means Supabase sent an email to confirm the address first.
   return { error: error && explain(error), checkEmail: !error && !data.session };

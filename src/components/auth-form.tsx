@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { enterDemo, logIn, signUp, useUser } from "@/lib/auth";
+import { enterDemo, logIn, signUp, takeAfterLogin, useUser } from "@/lib/auth";
 
 export function AuthForm({ mode }: { mode: "login" | "signup" }) {
   const router = useRouter();
@@ -38,7 +38,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
     setBusy(false);
     if (error) return setError(error);
     if (checkEmail) return setEmailSentTo(email);
-    router.push("/app");
+    router.push(takeAfterLogin());
   }
 
   if (emailSentTo) {
@@ -56,8 +56,8 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
   return (
     <>
       <p className="prototype-note">
-        Your account is real, but this is still a prototype: deals are saved
-        only in this browser, and no real money moves.
+        Accounts and deals are real, but payments are simulated: no real money
+        moves.
       </p>
 
       <button type="button" className="btn btn-dark btn-block" onClick={continueAsDemo}>

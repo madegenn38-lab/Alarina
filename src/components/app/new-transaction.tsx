@@ -4,9 +4,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { useUser } from "@/lib/auth";
+import { startDeal } from "@/lib/deals";
 import {
   alarinaFee,
-  createTransaction,
   formatNaira,
   type Role,
 } from "@/lib/store";
@@ -17,25 +17,29 @@ export function NewTransactionForm() {
   const [role, setRole] = useState<Role>("buyer");
   const [amount, setAmount] = useState("");
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
 
   const amountValue = Number(amount.replace(/[^\d]/g, "")) || 0;
   const fee = alarinaFee(amountValue);
 
-  function onSubmit(e: FormEvent<HTMLFormElement>) {
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (!user) return;
     const data = new FormData(e.currentTarget);
-    const result = createTransaction({
+    setError("");
+    setBusy(true);
+    const result = await startDeal(user, {
       title: String(data.get("title") ?? ""),
       description: String(data.get("description") ?? "").trim(),
       role,
-      myName: user?.name ?? "You",
       counterpartyName: String(data.get("counterparty") ?? ""),
       amount: amountValue,
       days: Number(data.get("days")),
       note: String(data.get("note") ?? "").trim(),
     });
-    if (!result.ok) return setError(result.error);
-    router.push(`/app/transactions/${result.deal.id}`);
+    if (result.error === undefined) return router.push(`/app/transactions/${result.id}`);
+    setBusy(false);
+    setError(result.error);
   }
 
   return (
@@ -86,7 +90,9 @@ export function NewTransactionForm() {
         <div className="field">
           <label htmlFor="counterparty">{role === "buyer" ? "Seller's name" : "Buyer's name"}</label>
           <input id="counterparty" name="counterparty" placeholder="Full name or business name" />
-          <span className="field-hint">In the real product, they&apos;ll get an email invitation to join.</span>
+          <span className="field-hint">
+            {user?.isDemo ? "In the demo you play both sides." : "Next, you'll get a link to send them."}
+          </span>
         </div>
 
         <div className="form-row">
@@ -132,14 +138,14 @@ export function NewTransactionForm() {
           </div>
         )}
 
-        {error && <p className="form-error">{error}</p>}
+        {error && <p className="form-error" role="alert">{error}</p>}
 
         <div className="form-actions">
           <Link href="/app" className="btn btn-light">
             Cancel
           </Link>
-          <button type="submit" className="btn btn-dark">
-            Create and send offer
+          <button type="submit" className="btn btn-dark" disabled={busy}>
+            {busy ? "One moment…" : "Create offer"}
           </button>
         </div>
       </form>

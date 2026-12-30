@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { useUser } from "@/lib/auth";
-import { formatDate, formatNaira, useTransactions } from "@/lib/store";
-import { StatusBadge, myRole, nextStepText, waitingOn } from "./ui";
+import { useDeals, type Deal } from "@/lib/deals";
+import { formatDate, formatNaira } from "@/lib/store";
+import { StatusBadge, nextStepText, waitingOn } from "./ui";
 
 type Filter = "all" | "action" | "active" | "closed";
 
@@ -15,15 +15,25 @@ const filters: { key: Filter; label: string }[] = [
   { key: "closed", label: "Closed" },
 ];
 
+function nextStep(t: Deal, myMove: boolean) {
+  if (t.inviteCode) return "Send the invite link";
+  if (t.status === "negotiating" && !myMove) return "Waiting for an answer";
+  return nextStepText[t.status][t.role === "seller" ? "seller" : "buyer"];
+}
+
 export function Dashboard() {
-  const transactions = useTransactions();
-  const user = useUser();
+  const { deals, error } = useDeals();
+  if (!deals) return <div className="app-loading" role="status">{error ?? "Loading…"}</div>;
+  return <DealList transactions={deals} />;
+}
+
+function DealList({ transactions }: { transactions: Deal[] }) {
   const [filter, setFilter] = useState<Filter>("all");
 
-  const rows = transactions.map((t) => {
-    const role = myRole(t, user);
-    return { t, role, myMove: waitingOn(t) === role };
-  });
+  const rows = transactions.map((t) => ({
+    t,
+    myMove: waitingOn(t) === t.role || t.inviteCode !== undefined,
+  }));
 
   const isClosed = (s: string) => s === "completed" || s === "cancelled";
   const held = transactions
@@ -94,19 +104,19 @@ export function Dashboard() {
         </div>
       ) : (
         <ul className="tx-list">
-          {visible.map(({ t, role, myMove }) => (
+          {visible.map(({ t, myMove }) => (
             <li key={t.id}>
               <Link href={`/app/transactions/${t.id}`} className="tx-row">
                 <div className="tx-main">
                   <strong>{t.title}</strong>
                   <span>
-                    {role === "buyer" ? `Buying from ${t.sellerName}` : `Selling to ${t.buyerName}`} ·{" "}
+                    {t.role === "buyer" ? `Buying from ${t.sellerName}` : `Selling to ${t.buyerName}`} ·{" "}
                     {formatDate(t.createdAt)}
                   </span>
                 </div>
                 <div className={myMove ? "tx-next tx-next-mine" : "tx-next"}>
                   {myMove && <span className="dot" />}
-                  {nextStepText[t.status][role]}
+                  {nextStep(t, myMove)}
                 </div>
                 <StatusBadge status={t.status} />
                 <div className="tx-amount">{formatNaira(t.amount)}</div>

@@ -18,19 +18,22 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="app">
       <div className="app-banner">
-        Prototype with demo data. No real money moves, and everything is saved
-        only in this browser.
-        <button
-          type="button"
-          onClick={() => {
-            if (confirm("Reset all transactions to the original demo data?")) {
-              resetDemoData();
-              router.push("/app");
-            }
-          }}
-        >
-          Reset demo data
-        </button>
+        {user?.isDemo
+          ? "Demo account. Everything is saved only in this browser, and no real money moves."
+          : "Payments are simulated. No real money moves."}
+        {user?.isDemo && (
+          <button
+            type="button"
+            onClick={() => {
+              if (confirm("Reset all transactions to the original demo data?")) {
+                resetDemoData();
+                router.push("/app");
+              }
+            }}
+          >
+            Reset demo data
+          </button>
+        )}
       </div>
 
       <header className="app-header">
@@ -71,22 +74,42 @@ export function AppShell({ children }: { children: ReactNode }) {
         {user === undefined ? (
           <div className="app-loading">Loading…</div>
         ) : !user ? (
-          <div className="app-gate">
-            <h1>Log in to continue</h1>
-            <p>Use the demo account to explore Alarina with sample transactions.</p>
-            <button
-              type="button"
-              className="btn btn-dark"
-              onClick={enterDemo}
-            >
-              Continue with the demo account
-            </button>
-            <p className="app-gate-alt">
-              or <Link href="/login">log in</Link> · <Link href="/signup">sign up</Link>
-            </p>
-          </div>
+          <Suspense>
+            <Gate />
+          </Suspense>
         ) : null}
       </main>
+    </div>
+  );
+}
+
+function Gate() {
+  if (usePathname().startsWith("/app/join/")) {
+    return (
+      <div className="app-gate">
+        <h1>You&apos;ve been invited to a deal</h1>
+        <p>Log in or create an account to see the terms. Joining doesn&apos;t mean you accept them.</p>
+        <div className="panel-actions">
+          <Link href="/signup" className="btn btn-dark">
+            Create an account
+          </Link>
+          <Link href="/login" className="btn btn-light">
+            Log in
+          </Link>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="app-gate">
+      <h1>Log in to continue</h1>
+      <p>Use the demo account to explore Alarina with sample transactions.</p>
+      <button type="button" className="btn btn-dark" onClick={enterDemo}>
+        Continue with the demo account
+      </button>
+      <p className="app-gate-alt">
+        or <Link href="/login">log in</Link> · <Link href="/signup">sign up</Link>
+      </p>
     </div>
   );
 }
