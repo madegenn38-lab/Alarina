@@ -81,7 +81,7 @@ Before 3 January:
 2. [x] Database, tested on a real Postgres
 3. [x] Real sign up, log in and log out
 4. [x] Rules: refund the fee, claim after 3 days, correct the homepage FAQ
-5. [ ] API: create, list, open and move a deal
+5. [x] API: create, list, open and move a deal
 6. [ ] Connect the screens to the API, with invite links
 7. [ ] CI: lint, tests and build on every push
 8. [ ] README

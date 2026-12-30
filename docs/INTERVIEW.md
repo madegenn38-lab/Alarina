@@ -49,6 +49,27 @@ No. The browser's key has no access to any table. Even our server can only write
 **How do you test SQL?**
 The tests run the real file on PGlite, a Postgres that runs in memory.
 
+## The API (`src/app/api`, `src/server`)
+
+**What happens when someone clicks Pay?**
+The browser sends the move and the deal's version, with the login token. The server asks Supabase whose token it is, loads the deal, works out which side that person is on, runs the rule, then saves through one database function.
+
+**What if the browser lies about its role or the amount?**
+Nothing. The server never reads those fields for a move. The side comes from the database and the amount from the deal. A test sends false ones and checks they are ignored.
+
+**What happens if two clicks arrive at the same moment?**
+Both read the same version, but the database locks the row while it saves the first. The second then has an old version and gets a 409. A test sends both together.
+
+**Why does a stranger get "not found" instead of "not allowed"?**
+"Not allowed" would confirm that the deal exists.
+
+**How do invite links work?**
+The code is an *HMAC*: a value calculated from the deal's id and our secret key. The database keeps only its hash, and wipes it when the link is used. We can show the creator the same link again without storing it.
+*Trade-off:* if we change the secret key, links nobody has used yet stop working.
+
+**How do you test it?**
+The tests send real requests to the real routes, with the real SQL running on PGlite. Only the small file that talks to Supabase is replaced.
+
 ## Login (`src/lib/auth.ts`)
 
 **How does it work?**
