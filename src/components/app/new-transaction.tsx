@@ -24,25 +24,18 @@ export function NewTransactionForm() {
   function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const data = new FormData(e.currentTarget);
-    const title = String(data.get("title") ?? "").trim();
-    const counterpartyName = String(data.get("counterparty") ?? "").trim();
-    const days = Number(data.get("days"));
-    if (!title) return setError("Give the transaction a short title.");
-    if (!counterpartyName) return setError(`Enter the ${role === "buyer" ? "seller" : "buyer"}'s name.`);
-    if (amountValue < 1000) return setError("The amount must be at least ₦1,000.");
-    if (!Number.isInteger(days) || days < 1) return setError("Enter a delivery time of at least 1 day.");
-
-    const id = createTransaction({
-      title,
+    const result = createTransaction({
+      title: String(data.get("title") ?? ""),
       description: String(data.get("description") ?? "").trim(),
       role,
       myName: user?.name ?? "You",
-      counterpartyName,
+      counterpartyName: String(data.get("counterparty") ?? ""),
       amount: amountValue,
-      days,
+      days: Number(data.get("days")),
       note: String(data.get("note") ?? "").trim(),
     });
-    router.push(`/app/transactions/${id}`);
+    if (!result.ok) return setError(result.error);
+    router.push(`/app/transactions/${result.deal.id}`);
   }
 
   return (

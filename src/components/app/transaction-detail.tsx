@@ -16,7 +16,7 @@ import {
   openDispute,
   otherRole,
   partyName,
-  resolveDispute,
+  resolveDisputeAsReviewer,
   respondToOffer,
   useTransaction,
   useUser,
@@ -207,7 +207,7 @@ function ActionPanel({ t, as }: { t: Transaction; as: Role }) {
             </div>
           </div>
           <div className="panel-actions">
-            <button type="button" className="btn btn-dark" onClick={() => fundTransaction(t.id)}>
+            <button type="button" className="btn btn-dark" onClick={() => fundTransaction(t.id, as)}>
               Pay {formatNaira(total)} (simulated)
             </button>
             <button type="button" className="btn btn-light" onClick={() => cancelTransaction(t.id, as)}>
@@ -244,7 +244,7 @@ function ActionPanel({ t, as }: { t: Transaction; as: Role }) {
             <strong>{formatNaira(t.amount)}</strong> to {t.sellerName}. This can&apos;t be undone.
           </p>
           <div className="panel-actions">
-            <button type="button" className="btn btn-green" onClick={() => confirmDelivery(t.id)}>
+            <button type="button" className="btn btn-green" onClick={() => confirmDelivery(t.id, as)}>
               Confirm and release payment
             </button>
           </div>
@@ -316,11 +316,12 @@ function RespondToOffer({ t, as }: { t: Transaction; as: Role }) {
   function onCounter(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const data = new FormData(e.currentTarget);
-    const amount = Number(String(data.get("amount")).replace(/[^\d]/g, ""));
-    const days = Number(data.get("days"));
-    if (amount < 1000) return setError("The amount must be at least ₦1,000.");
-    if (!Number.isInteger(days) || days < 1) return setError("Enter at least 1 day.");
-    counterOffer(t.id, as, amount, days, String(data.get("note") ?? "").trim());
+    const result = counterOffer(t.id, as, {
+      amount: Number(String(data.get("amount")).replace(/[^\d]/g, "")),
+      days: Number(data.get("days")),
+      note: String(data.get("note") ?? "").trim(),
+    });
+    if (!result.ok) return setError(result.error);
     setCountering(false);
   }
 
@@ -392,7 +393,7 @@ function MarkDelivered({ t }: { t: Transaction }) {
         className="form"
         onSubmit={(e) => {
           e.preventDefault();
-          markDelivered(t.id, String(new FormData(e.currentTarget).get("note") ?? "").trim());
+          markDelivered(t.id, "seller", String(new FormData(e.currentTarget).get("note") ?? "").trim());
         }}
       >
         <div className="field">
@@ -511,10 +512,10 @@ function DisputePanel({ t, as }: { t: Transaction; as: Role }) {
           <div className="reviewer-demo">
             <span>Demo: act as the Alarina reviewer</span>
             <div className="panel-actions">
-              <button type="button" className="btn btn-light" onClick={() => resolveDispute(t.id, "released")}>
+              <button type="button" className="btn btn-light" onClick={() => resolveDisputeAsReviewer(t.id, "released")}>
                 Release to seller
               </button>
-              <button type="button" className="btn btn-light" onClick={() => resolveDispute(t.id, "refunded")}>
+              <button type="button" className="btn btn-light" onClick={() => resolveDisputeAsReviewer(t.id, "refunded")}>
                 Refund buyer
               </button>
             </div>
@@ -531,6 +532,7 @@ function OfferHistory({ t }: { t: Transaction }) {
     accepted: "Accepted",
     declined: "Declined",
     countered: "Countered",
+    withdrawn: "Withdrawn",
   } as const;
 
   return (

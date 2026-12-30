@@ -848,7 +848,8 @@
   color: #b3372a;
 }
 
-.offer-countered {
+.offer-countered,
+.offer-withdrawn {
   background: #eef0f3;
   color: #626b78;
 }
