@@ -79,7 +79,7 @@ Before 3 January:
 
 1. [x] Deal rules in their own tested file
 2. [x] Database, tested on a real Postgres
-3. [ ] Real sign up, log in and log out
+3. [x] Real sign up, log in and log out
 4. [ ] Rules: refund the fee, claim after 3 days, correct the homepage FAQ
 5. [ ] API: create, list, open and move a deal
 6. [ ] Connect the screens to the API, with invite links

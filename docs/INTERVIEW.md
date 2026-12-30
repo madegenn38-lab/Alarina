@@ -23,3 +23,33 @@ They try every action, at every stage, as both the buyer and the seller. Only th
 
 **Is this secure now?**
 No. It still runs in the browser, where anyone can change the code. The server has to run the same rules and work out who you are by itself.
+
+## The database (`supabase/migrations/0001_deals.sql`)
+
+**What stops a double click from paying twice?**
+Every deal has a version number that goes up on each change. The second click arrives with the old number and is refused. Even without that, the ledger has a *unique index* that allows only one release or refund per deal.
+
+**How do the deal and the ledger stay in step?**
+A *trigger* writes the ledger row in the same *transaction* that moves the deal. If one fails, both are undone.
+
+**Why check the rules in the database if TypeScript already does?**
+A bug or a second script could skip the TypeScript. This is called *defence in depth*.
+*Trade-off:* the list of stages exists twice, so tests cover both.
+
+**Can someone read the tables from the browser?**
+No. The browser's key has no access to any table. Even our server can only write through three functions.
+
+**How do you test SQL?**
+The tests run the real file on PGlite, a Postgres that runs in memory.
+
+## Login (`src/lib/auth.ts`)
+
+**How does it work?**
+Supabase checks the password and gives the browser a signed token. Our server will check that token on every request. What the screen shows is never proof of who you are.
+
+**Where is the token kept?**
+In the browser's local storage.
+*Trade-off:* it's simple and can't be sent by another website by accident, but a script injected into our page could read it. Cookies the page can't read would be safer against that, and need more setup.
+
+**What bug did you find while building it?**
+If you pressed Log in before the page's JavaScript loaded, the browser would put the password in the web address. The button now stays off until the page is ready.
