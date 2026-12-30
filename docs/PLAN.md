@@ -69,7 +69,7 @@ Alarina holds the buyer's payment until the seller delivers, so neither side has
 | Choice | Cost |
 | --- | --- |
 | Rules in TypeScript, with a second check in SQL | The list of stages exists in two places. Tests cover both |
-| The browser only talks to our API | No live updates, so people refresh to see changes |
+| The browser only talks to our API | The page asks for news every 10 seconds, instead of being told at once |
 | The seller claims after 3 days, instead of an automatic release | The seller has to click, but there is no scheduled job to run or break |
 | Whole naira, not kobo | Can't handle part of a naira. Paystack needs kobo, so we convert at that one point |
 
@@ -82,7 +82,7 @@ Before 3 January:
 3. [x] Real sign up, log in and log out
 4. [x] Rules: refund the fee, claim after 3 days, correct the homepage FAQ
 5. [x] API: create, list, open and move a deal
-6. [ ] Connect the screens to the API, with invite links
+6. [x] Connect the screens to the API, with invite links
 7. [ ] CI: lint, tests and build on every push
 8. [ ] README
 

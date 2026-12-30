@@ -28,8 +28,8 @@ Three days after delivery the seller can claim the money. A dispute stops that, 
 **Why is the fee saved on the deal?**
 If we change our prices, old deals must keep the fee both people agreed to. A refund gives back exactly what was paid.
 
-**Is this secure now?**
-No. It still runs in the browser, where anyone can change the code. The server has to run the same rules and work out who you are by itself.
+**Isn't it unsafe to have the rules in the browser?**
+Only the demo account uses them there. For real accounts the server runs the same file, and works out who you are by itself.
 
 ## The database (`supabase/migrations/0001_deals.sql`)
 
@@ -69,6 +69,18 @@ The code is an *HMAC*: a value calculated from the deal's id and our secret key.
 
 **How do you test it?**
 The tests send real requests to the real routes, with the real SQL running on PGlite. Only the small file that talks to Supabase is replaced.
+
+## The screens (`src/lib/deals.ts`)
+
+**How can the demo and real accounts share the same screens?**
+The screens ask one file for deals and send it moves. That file uses the browser's storage for the demo and the API for real accounts.
+
+**How does the buyer see that the seller answered?**
+The page asks the server again every 10 seconds, and when you come back to the tab. A small library called SWR does this.
+*Trade-off:* a change can take 10 seconds to show. A live connection is faster but needs more parts, and nobody loses money by waiting.
+
+**What if someone acts on an old screen?**
+The move carries the version they were looking at. If the deal changed since then, the server refuses, and the page says so and shows the new state.
 
 ## Login (`src/lib/auth.ts`)
 
