@@ -85,7 +85,7 @@ The move carries the version they were looking at. If the deal changed since the
 ## Login (`src/lib/auth.ts`)
 
 **How does it work?**
-Supabase checks the password and gives the browser a signed token. Our server will check that token on every request. What the screen shows is never proof of who you are.
+Supabase checks the password and gives the browser a signed token. Our server checks that token on every request. What the screen shows is never proof of who you are.
 
 **Where is the token kept?**
 In the browser's local storage.
@@ -93,3 +93,15 @@ In the browser's local storage.
 
 **What bug did you find while building it?**
 If you pressed Log in before the page's JavaScript loaded, the browser would put the password in the web address. The button now stays off until the page is ready.
+
+## Automatic checks (`.github/workflows/ci.yml`)
+
+**What is CI?**
+*Continuous integration*: on every push, GitHub starts a clean computer, installs the project, then runs lint, the tests and the build. A red mark means something broke.
+
+**Why, if you already run the tests yourself?**
+I can forget, or something can work only on my computer. GitHub starts from nothing, on Linux, so it catches missing files and wrong letter case in file names.
+
+**Does it need your secret keys?**
+No. The tests bring their own database, and the app must build without keys. Then no key can leak from there.
+*Trade-off:* CI doesn't check that the real Supabase project is set up correctly.
