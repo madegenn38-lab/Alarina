@@ -73,6 +73,15 @@ export type NewDeal = {
   note: string;
 };
 
+/** Everything a person can do to a deal after it is created. */
+export type Move =
+  | { type: "accept" | "decline" | "cancel" | "pay" | "confirm" | "claim" }
+  | { type: "counter"; amount: number; days: number; note: string }
+  | { type: "deliver"; note: string }
+  | { type: "dispute"; reason: string; details: string }
+  | { type: "message"; text: string }
+  | { type: "resolve"; outcome: "released" | "refunded" };
+
 export type RuleResult =
   | { ok: true; deal: Transaction }
   | { ok: false; error: string };
@@ -112,11 +121,25 @@ export function otherRole(role: Role): Role {
 const allow = (deal: Transaction): RuleResult => ({ ok: true, deal });
 const refuse = (error: string): RuleResult => ({ ok: false, error });
 
+/** The longest text we keep. The database has the same limits. */
+const MAX_LENGTH = { name: 100, title: 120, description: 5000, note: 1000, reason: 200, message: 5000 };
+
+/** Names the first text that is too long, or null when they all fit. */
+function lengthProblem(texts: Partial<Record<keyof typeof MAX_LENGTH, string>>) {
+  for (const [what, text] of Object.entries(texts)) {
+    const max = MAX_LENGTH[what as keyof typeof MAX_LENGTH];
+    if (text.length > max) return `Keep the ${what} under ${max} characters.`;
+  }
+  return null;
+}
+
 /** Says what is wrong with an amount and delivery time, or null when they are fine. */
 function termsProblem(amount: number, days: number) {
   if (!Number.isSafeInteger(amount)) return "Enter the amount in whole naira.";
   if (amount < MIN_AMOUNT) return `The amount must be at least ${formatNaira(MIN_AMOUNT)}.`;
-  if (!Number.isSafeInteger(days) || days < 1) return "Enter a delivery time of at least 1 day.";
+  if (!Number.isSafeInteger(days) || days < 1 || days > 365) {
+    return "Enter a delivery time between 1 and 365 days.";
+  }
   return null;
 }
 
@@ -154,7 +177,8 @@ export function createDeal(input: NewDeal, ctx: Context): RuleResult {
   if (me.toLowerCase() === other.toLowerCase()) {
     return refuse("You can't be both the buyer and the seller.");
   }
-  const problem = termsProblem(amount, days);
+  const problem =
+    termsProblem(amount, days) ?? lengthProblem({ title, description, note, name: other });
   if (problem) return refuse(problem);
 
   const deal: Transaction = {
@@ -228,7 +252,7 @@ export function counterOffer(
   ctx: Context,
 ): RuleResult {
   const { amount, days, note } = terms;
-  const problem = answerProblem(t, as) ?? termsProblem(amount, days);
+  const problem = answerProblem(t, as) ?? termsProblem(amount, days) ?? lengthProblem({ note });
   if (problem) return refuse(problem);
   const offer: Offer = {
     id: ctx.newId("o_"), by: as, amount, days, note, status: "pending", at: ctx.at,
@@ -288,6 +312,8 @@ export function fundDeal(t: Transaction, as: Role, ctx: Context): RuleResult {
 export function markDelivered(t: Transaction, as: Role, note: string, ctx: Context): RuleResult {
   if (as !== "seller") return refuse("Only the seller can mark a deal as delivered.");
   if (t.status !== "in_progress") return refuse("This deal isn't waiting for a delivery.");
+  const problem = lengthProblem({ note });
+  if (problem) return refuse(problem);
   return allow(
     withEvent(
       { ...t, status: "delivered", deliveryNote: note, deliveredAt: ctx.at },
@@ -346,6 +372,9 @@ export function openDispute(
   if (t.status !== "in_progress" && t.status !== "delivered") {
     return refuse("A dispute can only be opened while the payment is held.");
   }
+  if (!reason.trim()) return refuse("Say what went wrong.");
+  const problem = lengthProblem({ reason, message: details });
+  if (problem) return refuse(problem);
   const { at } = ctx;
   const dispute: Dispute = {
     reason,
@@ -380,6 +409,8 @@ export function addDisputeMessage(
 ): RuleResult {
   if (t.status !== "disputed" || !t.dispute) return refuse("This deal has no open dispute.");
   if (!text.trim()) return refuse("Write a message first.");
+  const problem = lengthProblem({ message: text });
+  if (problem) return refuse(problem);
   const message = { id: ctx.newId("m_"), at: ctx.at, by: as, text: text.trim() };
   return allow({
     ...t,
@@ -413,4 +444,33 @@ export function resolveDispute(
       text,
     ),
   );
+}
+
+/* ---------- one door for every move ---------- */
+
+/** Runs the rule for a move. The server and the demo both come through here. */
+export function makeMove(t: Transaction, as: Role | "admin", move: Move, ctx: Context): RuleResult {
+  if (move.type === "resolve") return resolveDispute(t, as, move.outcome, ctx);
+  if (as === "admin") return refuse("A reviewer can only decide disputes.");
+  switch (move.type) {
+    case "accept":
+    case "decline":
+      return respondToOffer(t, as, move.type, ctx);
+    case "counter":
+      return counterOffer(t, as, move, ctx);
+    case "cancel":
+      return cancelDeal(t, as, ctx);
+    case "pay":
+      return fundDeal(t, as, ctx);
+    case "deliver":
+      return markDelivered(t, as, move.note, ctx);
+    case "confirm":
+      return confirmDelivery(t, as, ctx);
+    case "claim":
+      return claimPayment(t, as, ctx);
+    case "dispute":
+      return openDispute(t, as, move.reason, move.details, ctx);
+    case "message":
+      return addDisputeMessage(t, as, move.text, ctx);
+  }
 }
