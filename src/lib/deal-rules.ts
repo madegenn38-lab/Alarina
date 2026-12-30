@@ -1,0 +1,373 @@
+/*
+ * The rules of a deal: who can do what, and when.
+ *
+ * Each rule takes a deal and gives back a new one, or the reason the move is
+ * refused. Nothing here touches the browser, the network, the clock or random
+ * numbers, so the server can use the same file and tests can cover every case.
+ */
+
+export type Role = "buyer" | "seller";
+
+export type TransactionStatus =
+  | "negotiating"
+  | "awaiting_payment"
+  | "in_progress"
+  | "delivered"
+  | "disputed"
+  | "completed"
+  | "cancelled";
+
+export type Offer = {
+  id: string;
+  by: Role;
+  amount: number;
+  days: number;
+  note: string;
+  status: "pending" | "accepted" | "declined" | "countered" | "withdrawn";
+  at: string;
+};
+
+export type ActivityEvent = {
+  id: string;
+  at: string;
+  by: Role | "alarina";
+  text: string;
+};
+
+export type Dispute = {
+  reason: string;
+  openedBy: Role;
+  at: string;
+  messages: ActivityEvent[];
+  outcome?: "released" | "refunded";
+};
+
+export type Transaction = {
+  id: string;
+  title: string;
+  description: string;
+  buyerName: string;
+  sellerName: string;
+  createdBy: Role;
+  amount: number;
+  days: number;
+  status: TransactionStatus;
+  offers: Offer[];
+  events: ActivityEvent[];
+  deliveryNote?: string;
+  dispute?: Dispute;
+  createdAt: string;
+};
+
+export type NewDeal = {
+  title: string;
+  description: string;
+  role: Role;
+  myName: string;
+  counterpartyName: string;
+  amount: number;
+  days: number;
+  note: string;
+};
+
+export type RuleResult =
+  | { ok: true; deal: Transaction }
+  | { ok: false; error: string };
+
+/** The time and the ids come from the caller, so the same input always gives the same result. */
+export type Context = { at: string; newId: (prefix: string) => string };
+
+/* ---------- money ---------- */
+
+export const MIN_AMOUNT = 1000;
+
+/** Placeholder pricing: 1.5% per transaction, minimum ₦500, capped at ₦25,000. */
+export function alarinaFee(amount: number) {
+  if (amount <= 0) return 0;
+  return Math.min(25000, Math.max(500, Math.round(amount * 0.015)));
+}
+
+export function formatNaira(amount: number) {
+  return "₦" + amount.toLocaleString("en-NG");
+}
+
+/* ---------- helpers ---------- */
+
+export function otherRole(role: Role): Role {
+  return role === "buyer" ? "seller" : "buyer";
+}
+
+const allow = (deal: Transaction): RuleResult => ({ ok: true, deal });
+const refuse = (error: string): RuleResult => ({ ok: false, error });
+
+/** Says what is wrong with an amount and delivery time, or null when they are fine. */
+function termsProblem(amount: number, days: number) {
+  if (!Number.isSafeInteger(amount)) return "Enter the amount in whole naira.";
+  if (amount < MIN_AMOUNT) return `The amount must be at least ${formatNaira(MIN_AMOUNT)}.`;
+  if (!Number.isSafeInteger(days) || days < 1) return "Enter a delivery time of at least 1 day.";
+  return null;
+}
+
+function withEvent(
+  t: Transaction,
+  ctx: Context,
+  by: ActivityEvent["by"],
+  text: string,
+): Transaction {
+  return { ...t, events: [...t.events, { id: ctx.newId("e_"), at: ctx.at, by, text }] };
+}
+
+/** Closes the open offer, if there is one, with the given status. */
+function closeOffer(offers: Offer[], status: Offer["status"]) {
+  return offers.map((o) => (o.status === "pending" ? { ...o, status } : o));
+}
+
+/** Why this side can't answer the latest offer, or null when they can. */
+function answerProblem(t: Transaction, as: Role) {
+  if (t.status !== "negotiating") return "This deal is no longer being negotiated.";
+  const last = t.offers.at(-1);
+  if (last?.status !== "pending") return "There is no open offer to answer.";
+  if (as !== otherRole(last.by)) return "Wait for the other side to answer your offer.";
+  return null;
+}
+
+/* ---------- agreeing on terms ---------- */
+
+export function createDeal(input: NewDeal, ctx: Context): RuleResult {
+  const { role, amount, days, note, title, description } = input;
+  const me = input.myName.trim();
+  const other = input.counterpartyName.trim();
+  if (!title.trim()) return refuse("Give the transaction a short title.");
+  if (!other) return refuse(`Enter the ${otherRole(role)}'s name.`);
+  if (me.toLowerCase() === other.toLowerCase()) {
+    return refuse("You can't be both the buyer and the seller.");
+  }
+  const problem = termsProblem(amount, days);
+  if (problem) return refuse(problem);
+
+  const deal: Transaction = {
+    id: ctx.newId("tx_"),
+    title: title.trim(),
+    description,
+    buyerName: role === "buyer" ? me : other,
+    sellerName: role === "seller" ? me : other,
+    createdBy: role,
+    amount,
+    days,
+    status: "negotiating",
+    createdAt: ctx.at,
+    offers: [
+      { id: ctx.newId("o_"), by: role, amount, days, note, status: "pending", at: ctx.at },
+    ],
+    events: [],
+  };
+  return allow(
+    withEvent(
+      deal,
+      ctx,
+      role,
+      `Created the transaction and offered ${formatNaira(amount)} for delivery in ${days} days.`,
+    ),
+  );
+}
+
+export function respondToOffer(
+  t: Transaction,
+  as: Role,
+  response: "accept" | "decline",
+  ctx: Context,
+): RuleResult {
+  const problem = answerProblem(t, as);
+  if (problem) return refuse(problem);
+  const { amount, days } = t.offers.at(-1)!;
+
+  if (response === "decline") {
+    return allow(
+      withEvent(
+        { ...t, offers: closeOffer(t.offers, "declined"), status: "cancelled" },
+        ctx,
+        as,
+        "Declined the offer. The transaction was closed.",
+      ),
+    );
+  }
+  return allow(
+    withEvent(
+      { ...t, offers: closeOffer(t.offers, "accepted"), amount, days, status: "awaiting_payment" },
+      ctx,
+      as,
+      `Accepted the offer of ${formatNaira(amount)} for ${days} days. Terms are agreed.`,
+    ),
+  );
+}
+
+export function counterOffer(
+  t: Transaction,
+  as: Role,
+  terms: { amount: number; days: number; note: string },
+  ctx: Context,
+): RuleResult {
+  const { amount, days, note } = terms;
+  const problem = answerProblem(t, as) ?? termsProblem(amount, days);
+  if (problem) return refuse(problem);
+  const offer: Offer = {
+    id: ctx.newId("o_"), by: as, amount, days, note, status: "pending", at: ctx.at,
+  };
+  return allow(
+    withEvent(
+      { ...t, offers: [...closeOffer(t.offers, "countered"), offer] },
+      ctx,
+      as,
+      `Sent a counter-offer of ${formatNaira(amount)} for ${days} days.`,
+    ),
+  );
+}
+
+/** Only before payment. Once money is held, a dispute is the way out. */
+export function cancelDeal(t: Transaction, as: Role, ctx: Context): RuleResult {
+  if (t.status !== "negotiating" && t.status !== "awaiting_payment") {
+    return refuse("A deal can only be cancelled before payment.");
+  }
+  return allow(
+    withEvent(
+      { ...t, offers: closeOffer(t.offers, "withdrawn"), status: "cancelled" },
+      ctx,
+      as,
+      "Cancelled the transaction before payment.",
+    ),
+  );
+}
+
+/* ---------- payment and delivery ---------- */
+
+export function fundDeal(t: Transaction, as: Role, ctx: Context): RuleResult {
+  if (as !== "buyer") return refuse("Only the buyer can pay.");
+  if (t.status !== "awaiting_payment") return refuse("This deal isn't waiting for a payment.");
+  const paid = withEvent(
+    { ...t, status: "in_progress" },
+    ctx,
+    "buyer",
+    `Paid ${formatNaira(t.amount + alarinaFee(t.amount))} into Alarina (simulated).`,
+  );
+  return allow(
+    withEvent(
+      paid,
+      ctx,
+      "alarina",
+      `Holding ${formatNaira(t.amount)} until the buyer confirms delivery. The seller can start work.`,
+    ),
+  );
+}
+
+export function markDelivered(t: Transaction, as: Role, note: string, ctx: Context): RuleResult {
+  if (as !== "seller") return refuse("Only the seller can mark a deal as delivered.");
+  if (t.status !== "in_progress") return refuse("This deal isn't waiting for a delivery.");
+  return allow(
+    withEvent(
+      { ...t, status: "delivered", deliveryNote: note },
+      ctx,
+      "seller",
+      `Marked the work as delivered${note ? `: “${note}”` : "."}`,
+    ),
+  );
+}
+
+export function confirmDelivery(t: Transaction, as: Role, ctx: Context): RuleResult {
+  if (as !== "buyer") return refuse("Only the buyer can release the payment.");
+  if (t.status !== "delivered") return refuse("There is no delivery to confirm.");
+  const confirmed = withEvent(
+    { ...t, status: "completed" },
+    ctx,
+    "buyer",
+    "Confirmed delivery and approved the release of payment.",
+  );
+  return allow(
+    withEvent(
+      confirmed,
+      ctx,
+      "alarina",
+      `Released ${formatNaira(t.amount)} to ${t.sellerName} (simulated).`,
+    ),
+  );
+}
+
+/* ---------- disputes ---------- */
+
+export function openDispute(
+  t: Transaction,
+  as: Role,
+  reason: string,
+  details: string,
+  ctx: Context,
+): RuleResult {
+  if (t.status !== "in_progress" && t.status !== "delivered") {
+    return refuse("A dispute can only be opened while the payment is held.");
+  }
+  const { at } = ctx;
+  const dispute: Dispute = {
+    reason,
+    openedBy: as,
+    at,
+    messages: [
+      { id: ctx.newId("m_"), at, by: as, text: details || reason },
+      {
+        id: ctx.newId("m_"),
+        at,
+        by: "alarina",
+        text: "We've paused the payment and opened a case. Both parties can add evidence here, and a reviewer will respond within 2 business days.",
+      },
+    ],
+  };
+  const opened = withEvent(
+    { ...t, status: "disputed", dispute },
+    ctx,
+    as,
+    `Opened a dispute: ${reason}.`,
+  );
+  return allow(
+    withEvent(opened, ctx, "alarina", "Payment is on hold while the dispute is reviewed."),
+  );
+}
+
+export function addDisputeMessage(
+  t: Transaction,
+  as: Role,
+  text: string,
+  ctx: Context,
+): RuleResult {
+  if (t.status !== "disputed" || !t.dispute) return refuse("This deal has no open dispute.");
+  if (!text.trim()) return refuse("Write a message first.");
+  const message = { id: ctx.newId("m_"), at: ctx.at, by: as, text: text.trim() };
+  return allow({
+    ...t,
+    dispute: { ...t.dispute, messages: [...t.dispute.messages, message] },
+  });
+}
+
+/** Ends a dispute. The buyer and the seller can never decide their own case. */
+export function resolveDispute(
+  t: Transaction,
+  as: Role | "admin",
+  outcome: "released" | "refunded",
+  ctx: Context,
+): RuleResult {
+  if (as !== "admin") return refuse("Only an Alarina reviewer can decide a dispute.");
+  if (t.status !== "disputed" || !t.dispute) return refuse("This deal has no open dispute.");
+  const text =
+    outcome === "released"
+      ? `Dispute resolved in the seller's favour. Released ${formatNaira(t.amount)} to ${t.sellerName} (simulated).`
+      : `Dispute resolved in the buyer's favour. Refunded ${formatNaira(t.amount)} to ${t.buyerName} (simulated).`;
+  const message: ActivityEvent = { id: ctx.newId("m_"), at: ctx.at, by: "alarina", text };
+  return allow(
+    withEvent(
+      {
+        ...t,
+        status: outcome === "released" ? "completed" : "cancelled",
+        dispute: { ...t.dispute, outcome, messages: [...t.dispute.messages, message] },
+      },
+      ctx,
+      "alarina",
+      text,
+    ),
+  );
+}
