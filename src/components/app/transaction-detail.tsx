@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { use, useState, type FormEvent, type ReactNode } from "react";
+import { useUser } from "@/lib/auth";
 import {
   addDisputeMessage,
   alarinaFee,
@@ -19,7 +20,6 @@ import {
   resolveDisputeAsReviewer,
   respondToOffer,
   useTransaction,
-  useUser,
   type Role,
   type Transaction,
 } from "@/lib/store";

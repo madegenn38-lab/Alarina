@@ -3,11 +3,11 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { useUser } from "@/lib/auth";
 import {
   alarinaFee,
   createTransaction,
   formatNaira,
-  useUser,
   type Role,
 } from "@/lib/store";
 

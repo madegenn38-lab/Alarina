@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { formatDate, formatNaira, useTransactions, useUser } from "@/lib/store";
+import { useUser } from "@/lib/auth";
+import { formatDate, formatNaira, useTransactions } from "@/lib/store";
 import { StatusBadge, myRole, nextStepText, waitingOn } from "./ui";
 
 type Filter = "all" | "action" | "active" | "closed";

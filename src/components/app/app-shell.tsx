@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
-import { DEMO_USER } from "@/components/auth-form";
-import { resetDemoData, signIn, signOut, useHydrated, useUser } from "@/lib/store";
+import { enterDemo, logOut, useUser } from "@/lib/auth";
+import { resetDemoData } from "@/lib/store";
 
 const links = [
   { href: "/app", label: "Transactions" },
@@ -13,7 +13,6 @@ const links = [
 
 export function AppShell({ children }: { children: ReactNode }) {
   const user = useUser();
-  const hydrated = useHydrated();
   const router = useRouter();
 
   return (
@@ -54,8 +53,8 @@ export function AppShell({ children }: { children: ReactNode }) {
             <button
               type="button"
               className="btn btn-light app-signout"
-              onClick={() => {
-                signOut();
+              onClick={async () => {
+                await logOut();
                 router.push("/");
               }}
             >
@@ -67,9 +66,9 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <main className="app-main">
         {/* Pages always render so Next.js can prerender and validate them;
-            they stay hidden until the browser data and session are ready. */}
-        <div hidden={!hydrated || !user}>{children}</div>
-        {!hydrated ? (
+            they stay hidden until we know who is logged in. */}
+        <div hidden={!user}>{children}</div>
+        {user === undefined ? (
           <div className="app-loading">Loading…</div>
         ) : !user ? (
           <div className="app-gate">
@@ -78,7 +77,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <button
               type="button"
               className="btn btn-dark"
-              onClick={() => signIn(DEMO_USER)}
+              onClick={enterDemo}
             >
               Continue with the demo account
             </button>

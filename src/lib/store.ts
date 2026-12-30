@@ -14,16 +14,14 @@ import type {
 /*
  * Prototype data layer.
  * Everything lives in the browser's localStorage: there is no backend,
- * no real money and no real accounts. Swap this module for API calls
- * when the real product is built.
+ * and no real money. Swap this module for API calls when the server is ready.
+ * Accounts are real and live in auth.ts.
  *
  * This file only saves and loads. Whether a move is allowed is decided in deal-rules.ts.
  */
 
 export { alarinaFee, formatNaira, otherRole } from "./deal-rules";
 export type { Role, Transaction, TransactionStatus } from "./deal-rules";
-
-export type User = { name: string; email: string };
 
 /* ---------- tiny localStorage-backed store ---------- */
 
@@ -82,32 +80,10 @@ const transactionStore = createStore<Transaction[]>(
   NO_TRANSACTIONS,
 );
 
-const userStore = createStore<User | null>("alarina.user.v1", () => null, null);
-
-const subscribeNothing = () => () => {};
-
-/** False during server render and hydration, true once running in the browser. */
-export function useHydrated() {
-  return useSyncExternalStore(
-    subscribeNothing,
-    () => true,
-    () => false,
-  );
-}
-
 export const useTransactions = transactionStore.use;
-export const useUser = userStore.use;
 
 export function useTransaction(id: string) {
   return useTransactions().find((t) => t.id === id);
-}
-
-export function signIn(user: User) {
-  userStore.set(user);
-}
-
-export function signOut() {
-  userStore.set(null);
 }
 
 export function resetDemoData() {
