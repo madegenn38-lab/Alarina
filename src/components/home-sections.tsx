@@ -242,7 +242,7 @@ function HeldCard() {
       <div className="peel-top">
         <CardHeader
           title="Payment held, not sent"
-          text="Money moves only when the buyer confirms delivery, or when a dispute is decided."
+          text="The seller is paid after delivery, once the buyer confirms or a dispute is decided."
         />
       </div>
       <div className="peel-flap" aria-hidden="true" />
@@ -252,8 +252,8 @@ function HeldCard() {
 
 const thread = [
   { side: "right", text: "Seller marked the order as delivered.\nTracking: GIG-88213", delay: 0 },
-  { side: "left", text: "The screen has a crack.\nAdded 3 photos as evidence.", delay: 110 },
-  { side: "right", text: "Reviewer: refund ₦60,000, release the rest. Both sides notified.", delay: 220 },
+  { side: "left", text: "The screen has a crack.\nAdded links to 3 photos as evidence.", delay: 110 },
+  { side: "right", text: "Reviewer: full refund to the buyer, including the fee.", delay: 220 },
 ];
 
 function RecordCard() {
@@ -284,12 +284,12 @@ function RecordCard() {
 const evidence = [
   "09:12  Offer accepted · ₦210,000",
   "09:14  Payment held by Alarina",
-  "13:40  Seller uploaded delivery_photo.jpg",
+  "13:40  Seller marked it as delivered",
   "13:41  Buyer opened a dispute",
-  "15:02  Buyer added receipt.pdf",
+  "15:02  Buyer added a link to photos",
   "16:30  Reviewer assigned",
-  "Day 2  Decision: partial refund",
-  "Day 2  ₦150,000 released to seller",
+  "Day 2  Decision: full refund",
+  "Day 2  ₦213,150 refunded to buyer",
 ];
 
 function DisputeCard() {
@@ -418,7 +418,7 @@ export function PricingSection() {
 const faqs = [
   {
     q: "Who holds the money during a transaction?",
-    a: "Alarina does. The buyer pays into Alarina, and the payment is released to the seller only when the buyer confirms delivery or a dispute is decided.",
+    a: "Alarina does. The buyer pays into Alarina, and the seller is paid when the buyer confirms delivery, when the buyer doesn't answer within 3 days of delivery, or when a dispute is decided for the seller.",
   },
   {
     q: "What can I use Alarina for?",
@@ -426,11 +426,11 @@ const faqs = [
   },
   {
     q: "What happens if the seller never delivers?",
-    a: "Open a dispute from the transaction page. The payment stays on hold, both sides can add evidence, and if the work wasn't delivered as agreed you get your money back.",
+    a: "Open a dispute from the transaction page. The payment stays on hold, both sides can add evidence, and if the work wasn't delivered as agreed you get all your money back, including our fee.",
   },
   {
     q: "Can we change the price after agreeing?",
-    a: "Before payment, either side can send a new offer. After payment, the agreed terms are locked so both sides know what was promised.",
+    a: "No. The terms are locked as soon as both sides accept, so everyone knows what was promised. If something has to change before payment, cancel the deal and start a new one.",
   },
   {
     q: "How long do disputes take?",

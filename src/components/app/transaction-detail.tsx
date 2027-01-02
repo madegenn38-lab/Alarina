@@ -2,39 +2,34 @@
 
 import Link from "next/link";
 import { use, useState, type FormEvent, type ReactNode } from "react";
+import { useUser } from "@/lib/auth";
+import type { Move } from "@/lib/deal-rules";
+import { useDeal, type Deal } from "@/lib/deals";
 import {
-  addDisputeMessage,
-  alarinaFee,
-  cancelTransaction,
-  confirmDelivery,
-  counterOffer,
+  claimableFrom,
   formatDate,
   formatDateTime,
   formatNaira,
-  fundTransaction,
-  markDelivered,
-  openDispute,
   otherRole,
   partyName,
-  resolveDispute,
-  respondToOffer,
-  useTransaction,
-  useUser,
   type Role,
   type Transaction,
 } from "@/lib/store";
 import { initials } from "./app-shell";
-import { StatusBadge, myRole, progressCount, progressSteps } from "./ui";
+import { StatusBadge, progressCount, progressSteps } from "./ui";
+
+/** Makes a move on the open deal. True when it worked. */
+type Act = (move: Move) => Promise<boolean>;
 
 export function TransactionDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
-  const t = useTransaction(id);
-  const user = useUser();
+  const { deal, error, send } = useDeal(id);
 
-  if (!t) {
+  if (!deal && !error) return <div className="app-loading" role="status">Loading…</div>;
+  if (!deal) {
     return (
       <div className="empty">
-        <p>We couldn&apos;t find that transaction.</p>
+        <p>{error}</p>
         <Link href="/app" className="btn btn-light">
           Back to transactions
         </Link>
@@ -43,12 +38,26 @@ export function TransactionDetail({ params }: { params: Promise<{ id: string }> 
   }
 
   // Keyed so the "viewing as" choice resets when moving between transactions.
-  return <Detail key={t.id} t={t} defaultRole={myRole(t, user)} />;
+  return <Detail key={deal.id} t={deal} send={send} />;
 }
 
-function Detail({ t, defaultRole }: { t: Transaction; defaultRole: Role }) {
-  const [viewAs, setViewAs] = useState<Role>(defaultRole);
+function Detail({ t, send }: { t: Deal; send: ReturnType<typeof useDeal>["send"] }) {
+  const isDemo = useUser()?.isDemo;
+  const [viewAs, setViewAs] = useState(t.role);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
   const done = progressCount(t);
+  // A reviewer only opens deals in dispute, where both sides see the same panel.
+  const side = viewAs === "admin" ? "buyer" : viewAs;
+
+  const act: Act = async (move) => {
+    setError("");
+    setBusy(true);
+    const problem = await send(move, move.type === "resolve" ? "admin" : viewAs);
+    setBusy(false);
+    setError(problem ?? "");
+    return problem === null;
+  };
 
   return (
     <div className="detail">
@@ -67,24 +76,26 @@ function Detail({ t, defaultRole }: { t: Transaction; defaultRole: Role }) {
           </p>
         </div>
 
-        <div className="view-as">
-          <span>Viewing as</span>
-          <div className="segmented segmented-small" role="radiogroup" aria-label="Viewing as">
-            {(["buyer", "seller"] as const).map((r) => (
-              <button
-                key={r}
-                type="button"
-                role="radio"
-                aria-checked={viewAs === r}
-                className={viewAs === r ? "active" : undefined}
-                onClick={() => setViewAs(r)}
-              >
-                {r === "buyer" ? "Buyer" : "Seller"} · {partyName(t, r)}
-              </button>
-            ))}
+        {isDemo && (
+          <div className="view-as">
+            <span>Viewing as</span>
+            <div className="segmented segmented-small" role="radiogroup" aria-label="Viewing as">
+              {(["buyer", "seller"] as const).map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  role="radio"
+                  aria-checked={viewAs === r}
+                  className={viewAs === r ? "active" : undefined}
+                  onClick={() => setViewAs(r)}
+                >
+                  {r === "buyer" ? "Buyer" : "Seller"} · {partyName(t, r)}
+                </button>
+              ))}
+            </div>
+            <small>Demo: switch sides to play the other party.</small>
           </div>
-          <small>Demo: switch sides to play the other party.</small>
-        </div>
+        )}
       </div>
 
       {t.status !== "cancelled" && (
@@ -103,8 +114,14 @@ function Detail({ t, defaultRole }: { t: Transaction; defaultRole: Role }) {
 
       <div className="detail-grid">
         <div className="detail-main">
-          <ActionPanel t={t} as={viewAs} />
-          {t.dispute && <DisputePanel t={t} as={viewAs} />}
+          {error && <p className="form-error" role="alert">{error}</p>}
+          {/* Turns off every button inside while a move is being saved. */}
+          <fieldset className="moves" disabled={busy}>
+            <ActionPanel t={t} as={side} act={act} />
+            {t.dispute && (
+              <DisputePanel t={t} as={viewAs} act={act} canDecide={isDemo || viewAs === "admin"} />
+            )}
+          </fieldset>
           <OfferHistory t={t} />
         </div>
 
@@ -126,7 +143,7 @@ function Detail({ t, defaultRole }: { t: Transaction; defaultRole: Role }) {
               </div>
               <div>
                 <dt>Alarina fee</dt>
-                <dd>{formatNaira(alarinaFee(t.amount))}</dd>
+                <dd>{formatNaira(t.fee)}</dd>
               </div>
               <div>
                 <dt>Delivery time</dt>
@@ -160,13 +177,14 @@ function Detail({ t, defaultRole }: { t: Transaction; defaultRole: Role }) {
 
 /* ---------- the "what do I do now" panel ---------- */
 
-function ActionPanel({ t, as }: { t: Transaction; as: Role }) {
+function ActionPanel({ t, as, act }: { t: Deal; as: Role; act: Act }) {
   const other = partyName(t, otherRole(as));
-  const total = t.amount + alarinaFee(t.amount);
+  const total = t.amount + t.fee;
 
   switch (t.status) {
     case "negotiating": {
       const last = t.offers[t.offers.length - 1]!;
+      if (t.inviteCode) return <Invite code={t.inviteCode} other={other} act={act} />;
       if (last.by === as) {
         return (
           <Panel tone="waiting" title={`Waiting for ${other} to respond`}>
@@ -175,14 +193,14 @@ function ActionPanel({ t, as }: { t: Transaction; as: Role }) {
               <strong>{last.days} days</strong>. They can accept it, decline it or send a counter-offer.
             </p>
             <div className="panel-actions">
-              <button type="button" className="btn btn-danger" onClick={() => cancelTransaction(t.id, as)}>
+              <button type="button" className="btn btn-danger" onClick={() => act({ type: "cancel" })}>
                 Withdraw and cancel
               </button>
             </div>
           </Panel>
         );
       }
-      return <RespondToOffer t={t} as={as} />;
+      return <RespondToOffer t={t} act={act} />;
     }
 
     case "awaiting_payment":
@@ -199,7 +217,7 @@ function ActionPanel({ t, as }: { t: Transaction; as: Role }) {
             </div>
             <div>
               <span>Alarina fee</span>
-              <span>{formatNaira(alarinaFee(t.amount))}</span>
+              <span>{formatNaira(t.fee)}</span>
             </div>
             <div className="summary-total">
               <span>You pay</span>
@@ -207,10 +225,10 @@ function ActionPanel({ t, as }: { t: Transaction; as: Role }) {
             </div>
           </div>
           <div className="panel-actions">
-            <button type="button" className="btn btn-dark" onClick={() => fundTransaction(t.id)}>
+            <button type="button" className="btn btn-dark" onClick={() => act({ type: "pay" })}>
               Pay {formatNaira(total)} (simulated)
             </button>
-            <button type="button" className="btn btn-light" onClick={() => cancelTransaction(t.id, as)}>
+            <button type="button" className="btn btn-light" onClick={() => act({ type: "cancel" })}>
               Cancel transaction
             </button>
           </div>
@@ -221,17 +239,22 @@ function ActionPanel({ t, as }: { t: Transaction; as: Role }) {
             Terms are agreed at <strong>{formatNaira(t.amount)}</strong>. Don&apos;t start work until
             Alarina confirms the payment is held.
           </p>
+          <div className="panel-actions">
+            <button type="button" className="btn btn-light" onClick={() => act({ type: "cancel" })}>
+              Cancel transaction
+            </button>
+          </div>
         </Panel>
       );
 
     case "in_progress":
-      return as === "seller" ? <MarkDelivered t={t} /> : (
+      return as === "seller" ? <MarkDelivered t={t} act={act} /> : (
         <Panel tone="waiting" title={`${t.sellerName} is working on it`}>
           <p>
             Alarina is holding <strong>{formatNaira(t.amount)}</strong>. Delivery is due within{" "}
             {t.days} days of payment. You&apos;ll be asked to confirm once it&apos;s marked as delivered.
           </p>
-          <ReportProblem t={t} as={as} />
+          <ReportProblem act={act} />
         </Panel>
       );
 
@@ -244,17 +267,14 @@ function ActionPanel({ t, as }: { t: Transaction; as: Role }) {
             <strong>{formatNaira(t.amount)}</strong> to {t.sellerName}. This can&apos;t be undone.
           </p>
           <div className="panel-actions">
-            <button type="button" className="btn btn-green" onClick={() => confirmDelivery(t.id)}>
+            <button type="button" className="btn btn-green" onClick={() => act({ type: "confirm" })}>
               Confirm and release payment
             </button>
           </div>
-          <ReportProblem t={t} as={as} />
+          <ReportProblem act={act} />
         </Panel>
       ) : (
-        <Panel tone="waiting" title={`Waiting for ${t.buyerName} to confirm`}>
-          <p>You marked this as delivered. The payment is released as soon as the buyer confirms.</p>
-          <ReportProblem t={t} as={as} />
-        </Panel>
+        <WaitingForBuyer t={t} act={act} />
       );
 
     case "disputed":
@@ -273,7 +293,7 @@ function ActionPanel({ t, as }: { t: Transaction; as: Role }) {
           <p>
             {t.dispute?.outcome === "released"
               ? `The dispute was decided in the seller's favour and ${formatNaira(t.amount)} was released to ${t.sellerName}.`
-              : `${t.buyerName} confirmed the delivery and ${formatNaira(t.amount)} was released to ${t.sellerName}.`}
+              : `${formatNaira(t.amount)} was released to ${t.sellerName}.`}
           </p>
         </Panel>
       );
@@ -283,7 +303,7 @@ function ActionPanel({ t, as }: { t: Transaction; as: Role }) {
         <Panel tone="muted" title="Transaction closed">
           <p>
             {t.dispute?.outcome === "refunded"
-              ? `The dispute was decided in the buyer's favour and ${t.buyerName} was refunded.`
+              ? `The dispute was decided in the buyer's favour and ${t.buyerName} was refunded ${formatNaira(t.amount + t.fee)}, including the fee.`
               : "This transaction was cancelled before any payment was made."}
           </p>
         </Panel>
@@ -308,20 +328,48 @@ function Panel({
   );
 }
 
-function RespondToOffer({ t, as }: { t: Transaction; as: Role }) {
+function Invite({ code, other, act }: { code: string; other: string; act: Act }) {
+  const [copied, setCopied] = useState(false);
+  const link = `${window.location.origin}/app/join/${code}`;
+
+  return (
+    <Panel tone="action" title={`Send this link to ${other}`}>
+      <p>
+        They need it to see your offer. The first person to use it joins the deal, so send it only to them.
+      </p>
+      <div className="invite">
+        <input readOnly value={link} aria-label="Invite link" onFocus={(e) => e.target.select()} />
+        <button
+          type="button"
+          className="btn btn-dark"
+          onClick={() => navigator.clipboard.writeText(link).then(() => setCopied(true), () => {})}
+        >
+          {copied ? "Copied" : "Copy link"}
+        </button>
+      </div>
+      <div className="panel-actions">
+        <button type="button" className="btn btn-danger" onClick={() => act({ type: "cancel" })}>
+          Withdraw and cancel
+        </button>
+      </div>
+    </Panel>
+  );
+}
+
+function RespondToOffer({ t, act }: { t: Transaction; act: Act }) {
   const last = t.offers[t.offers.length - 1]!;
   const [countering, setCountering] = useState(false);
-  const [error, setError] = useState("");
 
-  function onCounter(e: FormEvent<HTMLFormElement>) {
+  async function onCounter(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const data = new FormData(e.currentTarget);
-    const amount = Number(String(data.get("amount")).replace(/[^\d]/g, ""));
-    const days = Number(data.get("days"));
-    if (amount < 1000) return setError("The amount must be at least ₦1,000.");
-    if (!Number.isInteger(days) || days < 1) return setError("Enter at least 1 day.");
-    counterOffer(t.id, as, amount, days, String(data.get("note") ?? "").trim());
-    setCountering(false);
+    const sent = await act({
+      type: "counter",
+      amount: Number(String(data.get("amount")).replace(/[^\d]/g, "")),
+      days: Number(data.get("days")),
+      note: String(data.get("note") ?? "").trim(),
+    });
+    if (sent) setCountering(false);
   }
 
   return (
@@ -354,7 +402,6 @@ function RespondToOffer({ t, as }: { t: Transaction; as: Role }) {
             <label htmlFor="c-note">Note</label>
             <input id="c-note" name="note" placeholder="Explain your counter-offer" />
           </div>
-          {error && <p className="form-error">{error}</p>}
           <div className="panel-actions">
             <button type="submit" className="btn btn-dark">
               Send counter-offer
@@ -366,13 +413,13 @@ function RespondToOffer({ t, as }: { t: Transaction; as: Role }) {
         </form>
       ) : (
         <div className="panel-actions">
-          <button type="button" className="btn btn-green" onClick={() => respondToOffer(t.id, as, "accept")}>
+          <button type="button" className="btn btn-green" onClick={() => act({ type: "accept" })}>
             Accept offer
           </button>
           <button type="button" className="btn btn-light" onClick={() => setCountering(true)}>
             Counter
           </button>
-          <button type="button" className="btn btn-danger" onClick={() => respondToOffer(t.id, as, "decline")}>
+          <button type="button" className="btn btn-danger" onClick={() => act({ type: "decline" })}>
             Decline
           </button>
         </div>
@@ -381,7 +428,7 @@ function RespondToOffer({ t, as }: { t: Transaction; as: Role }) {
   );
 }
 
-function MarkDelivered({ t }: { t: Transaction }) {
+function MarkDelivered({ t, act }: { t: Transaction; act: Act }) {
   return (
     <Panel tone="action" title="Payment is held. You can start work.">
       <p>
@@ -392,7 +439,8 @@ function MarkDelivered({ t }: { t: Transaction }) {
         className="form"
         onSubmit={(e) => {
           e.preventDefault();
-          markDelivered(t.id, String(new FormData(e.currentTarget).get("note") ?? "").trim());
+          const note = String(new FormData(e.currentTarget).get("note") ?? "").trim();
+          void act({ type: "deliver", note });
         }}
       >
         <div className="field">
@@ -405,7 +453,32 @@ function MarkDelivered({ t }: { t: Transaction }) {
           </button>
         </div>
       </form>
-      <ReportProblem t={t} as="seller" />
+      <ReportProblem act={act} />
+    </Panel>
+  );
+}
+
+function WaitingForBuyer({ t, act }: { t: Transaction; act: Act }) {
+  const [now] = useState(Date.now);
+  const from = claimableFrom(t);
+  const canClaim = from !== null && now >= from.getTime();
+
+  return (
+    <Panel tone={canClaim ? "action" : "waiting"} title={`Waiting for ${t.buyerName} to confirm`}>
+      <p>
+        You marked this as delivered. The payment is released as soon as the buyer confirms.{" "}
+        {canClaim
+          ? "They haven't answered in time, so you can claim it now."
+          : from && `If they don't answer, you can claim it yourself from ${formatDateTime(from.toISOString())}.`}
+      </p>
+      {canClaim && (
+        <div className="panel-actions">
+          <button type="button" className="btn btn-green" onClick={() => act({ type: "claim" })}>
+            Claim {formatNaira(t.amount)}
+          </button>
+        </div>
+      )}
+      <ReportProblem act={act} />
     </Panel>
   );
 }
@@ -418,7 +491,7 @@ const disputeReasons = [
   "Something else",
 ];
 
-function ReportProblem({ t, as }: { t: Transaction; as: Role }) {
+function ReportProblem({ act }: { act: Act }) {
   const [open, setOpen] = useState(false);
 
   if (!open) {
@@ -435,7 +508,11 @@ function ReportProblem({ t, as }: { t: Transaction; as: Role }) {
       onSubmit={(e) => {
         e.preventDefault();
         const data = new FormData(e.currentTarget);
-        openDispute(t.id, as, String(data.get("reason")), String(data.get("details") ?? "").trim());
+        void act({
+          type: "dispute",
+          reason: String(data.get("reason")),
+          details: String(data.get("details") ?? "").trim(),
+        });
       }}
     >
       <h3>Open a dispute</h3>
@@ -464,7 +541,17 @@ function ReportProblem({ t, as }: { t: Transaction; as: Role }) {
   );
 }
 
-function DisputePanel({ t, as }: { t: Transaction; as: Role }) {
+function DisputePanel({
+  t,
+  as,
+  act,
+  canDecide,
+}: {
+  t: Transaction;
+  as: Role | "admin";
+  act: Act;
+  canDecide?: boolean;
+}) {
   const d = t.dispute!;
   const open = t.status === "disputed";
   const [text, setText] = useState("");
@@ -486,40 +573,42 @@ function DisputePanel({ t, as }: { t: Transaction; as: Role }) {
         ))}
       </ol>
 
-      {open && (
-        <>
-          <form
-            className="thread-form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!text.trim()) return;
-              addDisputeMessage(t.id, as, text.trim());
-              setText("");
-            }}
-          >
-            <input
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              placeholder="Add evidence or a message…"
-              aria-label="Message"
-            />
-            <button type="submit" className="btn btn-dark">
-              Send
-            </button>
-          </form>
+      {open && as !== "admin" && (
+        <form
+          className="thread-form"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (text.trim() && (await act({ type: "message", text: text.trim() }))) setText("");
+          }}
+        >
+          <input
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder="Add a message, or a link to your evidence…"
+            aria-label="Message"
+          />
+          <button type="submit" className="btn btn-dark">
+            Send
+          </button>
+        </form>
+      )}
 
-          <div className="reviewer-demo">
-            <span>Demo: act as the Alarina reviewer</span>
-            <div className="panel-actions">
-              <button type="button" className="btn btn-light" onClick={() => resolveDispute(t.id, "released")}>
-                Release to seller
-              </button>
-              <button type="button" className="btn btn-light" onClick={() => resolveDispute(t.id, "refunded")}>
-                Refund buyer
-              </button>
-            </div>
+      {open && canDecide && (
+        <div className="reviewer-demo">
+          <span>
+            {as === "admin"
+              ? "You are the reviewer. A decision can't be undone."
+              : "Demo: act as the Alarina reviewer"}
+          </span>
+          <div className="panel-actions">
+            <button type="button" className="btn btn-light" onClick={() => act({ type: "resolve", outcome: "released" })}>
+              Release to seller
+            </button>
+            <button type="button" className="btn btn-light" onClick={() => act({ type: "resolve", outcome: "refunded" })}>
+              Refund buyer
+            </button>
           </div>
-        </>
+        </div>
       )}
     </section>
   );
@@ -531,6 +620,7 @@ function OfferHistory({ t }: { t: Transaction }) {
     accepted: "Accepted",
     declined: "Declined",
     countered: "Countered",
+    withdrawn: "Withdrawn",
   } as const;
 
   return (

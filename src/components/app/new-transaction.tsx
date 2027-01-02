@@ -3,11 +3,11 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { useUser } from "@/lib/auth";
+import { startDeal } from "@/lib/deals";
 import {
   alarinaFee,
-  createTransaction,
   formatNaira,
-  useUser,
   type Role,
 } from "@/lib/store";
 
@@ -17,32 +17,29 @@ export function NewTransactionForm() {
   const [role, setRole] = useState<Role>("buyer");
   const [amount, setAmount] = useState("");
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
 
   const amountValue = Number(amount.replace(/[^\d]/g, "")) || 0;
   const fee = alarinaFee(amountValue);
 
-  function onSubmit(e: FormEvent<HTMLFormElement>) {
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (!user) return;
     const data = new FormData(e.currentTarget);
-    const title = String(data.get("title") ?? "").trim();
-    const counterpartyName = String(data.get("counterparty") ?? "").trim();
-    const days = Number(data.get("days"));
-    if (!title) return setError("Give the transaction a short title.");
-    if (!counterpartyName) return setError(`Enter the ${role === "buyer" ? "seller" : "buyer"}'s name.`);
-    if (amountValue < 1000) return setError("The amount must be at least ₦1,000.");
-    if (!Number.isInteger(days) || days < 1) return setError("Enter a delivery time of at least 1 day.");
-
-    const id = createTransaction({
-      title,
+    setError("");
+    setBusy(true);
+    const result = await startDeal(user, {
+      title: String(data.get("title") ?? ""),
       description: String(data.get("description") ?? "").trim(),
       role,
-      myName: user?.name ?? "You",
-      counterpartyName,
+      counterpartyName: String(data.get("counterparty") ?? ""),
       amount: amountValue,
-      days,
+      days: Number(data.get("days")),
       note: String(data.get("note") ?? "").trim(),
     });
-    router.push(`/app/transactions/${id}`);
+    if (result.error === undefined) return router.push(`/app/transactions/${result.id}`);
+    setBusy(false);
+    setError(result.error);
   }
 
   return (
@@ -93,7 +90,9 @@ export function NewTransactionForm() {
         <div className="field">
           <label htmlFor="counterparty">{role === "buyer" ? "Seller's name" : "Buyer's name"}</label>
           <input id="counterparty" name="counterparty" placeholder="Full name or business name" />
-          <span className="field-hint">In the real product, they&apos;ll get an email invitation to join.</span>
+          <span className="field-hint">
+            {user?.isDemo ? "In the demo you play both sides." : "Next, you'll get a link to send them."}
+          </span>
         </div>
 
         <div className="form-row">
@@ -139,14 +138,14 @@ export function NewTransactionForm() {
           </div>
         )}
 
-        {error && <p className="form-error">{error}</p>}
+        {error && <p className="form-error" role="alert">{error}</p>}
 
         <div className="form-actions">
           <Link href="/app" className="btn btn-light">
             Cancel
           </Link>
-          <button type="submit" className="btn btn-dark">
-            Create and send offer
+          <button type="submit" className="btn btn-dark" disabled={busy}>
+            {busy ? "One moment…" : "Create offer"}
           </button>
         </div>
       </form>

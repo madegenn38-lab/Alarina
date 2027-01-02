@@ -6,18 +6,10 @@ import {
   type Role,
   type Transaction,
   type TransactionStatus,
-  type User,
 } from "@/lib/store";
 
 export function StatusBadge({ status }: { status: TransactionStatus }) {
   return <span className={`status status-${status}`}>{statusLabels[status]}</span>;
-}
-
-/** Which side the signed-in user is on. Falls back to whoever created it. */
-export function myRole(t: Transaction, user: User | null): Role {
-  if (user?.name === t.buyerName) return "buyer";
-  if (user?.name === t.sellerName) return "seller";
-  return t.createdBy;
 }
 
 /** Whose move it is, or null when nobody (or only Alarina) needs to act. */

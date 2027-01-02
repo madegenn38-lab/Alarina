@@ -1,68 +1,26 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import * as rules from "./deal-rules";
+import type {
+  Context,
+  Move,
+  NewDeal,
+  Role,
+  RuleResult,
+  Transaction,
+  TransactionStatus,
+} from "./deal-rules";
 
 /*
- * Prototype data layer.
- * Everything lives in the browser's localStorage: there is no backend,
- * no real money and no real accounts. Swap this module for API calls
- * when the real product is built.
+ * The demo account's deals. They live in this browser's localStorage, so visitors can try
+ * everything without signing up. Real accounts use the API instead: see deals.ts.
+ *
+ * This file only saves and loads. Whether a move is allowed is decided in deal-rules.ts.
  */
 
-export type Role = "buyer" | "seller";
-
-export type TransactionStatus =
-  | "negotiating"
-  | "awaiting_payment"
-  | "in_progress"
-  | "delivered"
-  | "disputed"
-  | "completed"
-  | "cancelled";
-
-export type Offer = {
-  id: string;
-  by: Role;
-  amount: number;
-  days: number;
-  note: string;
-  status: "pending" | "accepted" | "declined" | "countered";
-  at: string;
-};
-
-export type ActivityEvent = {
-  id: string;
-  at: string;
-  by: Role | "alarina";
-  text: string;
-};
-
-export type Dispute = {
-  reason: string;
-  openedBy: Role;
-  at: string;
-  messages: ActivityEvent[];
-  outcome?: "released" | "refunded";
-};
-
-export type Transaction = {
-  id: string;
-  title: string;
-  description: string;
-  buyerName: string;
-  sellerName: string;
-  createdBy: Role;
-  amount: number;
-  days: number;
-  status: TransactionStatus;
-  offers: Offer[];
-  events: ActivityEvent[];
-  deliveryNote?: string;
-  dispute?: Dispute;
-  createdAt: string;
-};
-
-export type User = { name: string; email: string };
+export { alarinaFee, claimableFrom, formatNaira, otherRole } from "./deal-rules";
+export type { Role, Transaction, TransactionStatus } from "./deal-rules";
 
 /* ---------- tiny localStorage-backed store ---------- */
 
@@ -116,37 +74,15 @@ function createStore<T>(key: string, initial: () => T, serverValue: T) {
 const NO_TRANSACTIONS: Transaction[] = [];
 
 const transactionStore = createStore<Transaction[]>(
-  "alarina.transactions.v2",
+  "alarina.transactions.v3",
   seedTransactions,
   NO_TRANSACTIONS,
 );
 
-const userStore = createStore<User | null>("alarina.user.v1", () => null, null);
-
-const subscribeNothing = () => () => {};
-
-/** False during server render and hydration, true once running in the browser. */
-export function useHydrated() {
-  return useSyncExternalStore(
-    subscribeNothing,
-    () => true,
-    () => false,
-  );
-}
-
 export const useTransactions = transactionStore.use;
-export const useUser = userStore.use;
 
 export function useTransaction(id: string) {
   return useTransactions().find((t) => t.id === id);
-}
-
-export function signIn(user: User) {
-  userStore.set(user);
-}
-
-export function signOut() {
-  userStore.set(null);
 }
 
 export function resetDemoData() {
@@ -157,18 +93,6 @@ export function resetDemoData() {
 
 export function uid(prefix = "") {
   return prefix + Math.random().toString(36).slice(2, 9);
-}
-
-const now = () => new Date().toISOString();
-
-/** Placeholder pricing: 1.5% per transaction, minimum ₦500, capped at ₦25,000. */
-export function alarinaFee(amount: number) {
-  if (amount <= 0) return 0;
-  return Math.min(25000, Math.max(500, Math.round(amount * 0.015)));
-}
-
-export function formatNaira(amount: number) {
-  return "₦" + amount.toLocaleString("en-NG");
 }
 
 export function formatDate(iso: string) {
@@ -198,10 +122,6 @@ export const statusLabels: Record<TransactionStatus, string> = {
   cancelled: "Cancelled",
 };
 
-export function otherRole(role: Role): Role {
-  return role === "buyer" ? "seller" : "buyer";
-}
-
 export function partyName(t: Transaction, role: Role | "alarina") {
   if (role === "alarina") return "Alarina";
   return role === "buyer" ? t.buyerName : t.sellerName;
@@ -209,261 +129,22 @@ export function partyName(t: Transaction, role: Role | "alarina") {
 
 /* ---------- actions ---------- */
 
-function update(id: string, fn: (t: Transaction) => Transaction) {
-  transactionStore.set(
-    transactionStore.get().map((t) => (t.id === id ? fn(t) : t)),
-  );
+const context = (): Context => ({ at: new Date().toISOString(), newId: uid });
+
+export function createTransaction(input: NewDeal): RuleResult {
+  const result = rules.createDeal(input, context());
+  if (result.ok) transactionStore.set([result.deal, ...transactionStore.get()]);
+  return result;
 }
 
-function withEvent(
-  t: Transaction,
-  by: ActivityEvent["by"],
-  text: string,
-): Transaction {
-  return {
-    ...t,
-    events: [...t.events, { id: uid("e_"), at: now(), by, text }],
-  };
-}
-
-export function createTransaction(input: {
-  title: string;
-  description: string;
-  role: Role;
-  myName: string;
-  counterpartyName: string;
-  amount: number;
-  days: number;
-  note: string;
-}): string {
-  const id = uid("tx_");
-  const buyerName = input.role === "buyer" ? input.myName : input.counterpartyName;
-  const sellerName = input.role === "seller" ? input.myName : input.counterpartyName;
-  const at = now();
-  const tx: Transaction = {
-    id,
-    title: input.title,
-    description: input.description,
-    buyerName,
-    sellerName,
-    createdBy: input.role,
-    amount: input.amount,
-    days: input.days,
-    status: "negotiating",
-    createdAt: at,
-    offers: [
-      {
-        id: uid("o_"),
-        by: input.role,
-        amount: input.amount,
-        days: input.days,
-        note: input.note,
-        status: "pending",
-        at,
-      },
-    ],
-    events: [
-      {
-        id: uid("e_"),
-        at,
-        by: input.role,
-        text: `Created the transaction and offered ${formatNaira(input.amount)} for delivery in ${input.days} days.`,
-      },
-    ],
-  };
-  transactionStore.set([tx, ...transactionStore.get()]);
-  return id;
-}
-
-export function respondToOffer(
-  id: string,
-  as: Role,
-  response: "accept" | "decline",
-) {
-  update(id, (t) => {
-    const offers = [...t.offers];
-    const last = offers[offers.length - 1];
-    if (!last || last.status !== "pending" || last.by === as) return t;
-    offers[offers.length - 1] = {
-      ...last,
-      status: response === "accept" ? "accepted" : "declined",
-    };
-    if (response === "accept") {
-      return withEvent(
-        {
-          ...t,
-          offers,
-          amount: last.amount,
-          days: last.days,
-          status: "awaiting_payment",
-        },
-        as,
-        `Accepted the offer of ${formatNaira(last.amount)} for ${last.days} days. Terms are agreed.`,
-      );
-    }
-    return withEvent(
-      { ...t, offers, status: "cancelled" },
-      as,
-      "Declined the offer. The transaction was closed.",
-    );
-  });
-}
-
-export function counterOffer(
-  id: string,
-  as: Role,
-  amount: number,
-  days: number,
-  note: string,
-) {
-  update(id, (t) => {
-    const offers = t.offers.map((o, i) =>
-      i === t.offers.length - 1 && o.status === "pending"
-        ? { ...o, status: "countered" as const }
-        : o,
-    );
-    offers.push({
-      id: uid("o_"),
-      by: as,
-      amount,
-      days,
-      note,
-      status: "pending",
-      at: now(),
-    });
-    return withEvent(
-      { ...t, offers },
-      as,
-      `Sent a counter-offer of ${formatNaira(amount)} for ${days} days.`,
-    );
-  });
-}
-
-export function fundTransaction(id: string) {
-  update(id, (t) => {
-    if (t.status !== "awaiting_payment") return t;
-    const total = t.amount + alarinaFee(t.amount);
-    const funded = withEvent(
-      { ...t, status: "in_progress" },
-      "buyer",
-      `Paid ${formatNaira(total)} into Alarina (simulated).`,
-    );
-    return withEvent(
-      funded,
-      "alarina",
-      `Holding ${formatNaira(t.amount)} until the buyer confirms delivery. The seller can start work.`,
-    );
-  });
-}
-
-export function markDelivered(id: string, note: string) {
-  update(id, (t) =>
-    t.status !== "in_progress"
-      ? t
-      : withEvent(
-          { ...t, status: "delivered", deliveryNote: note },
-          "seller",
-          `Marked the work as delivered${note ? `: “${note}”` : "."}`,
-        ),
-  );
-}
-
-export function confirmDelivery(id: string) {
-  update(id, (t) => {
-    if (t.status !== "delivered") return t;
-    const done = withEvent(
-      { ...t, status: "completed" },
-      "buyer",
-      "Confirmed delivery and approved the release of payment.",
-    );
-    return withEvent(
-      done,
-      "alarina",
-      `Released ${formatNaira(t.amount)} to ${t.sellerName} (simulated).`,
-    );
-  });
-}
-
-export function openDispute(id: string, as: Role, reason: string, details: string) {
-  update(id, (t) => {
-    if (t.status !== "in_progress" && t.status !== "delivered") return t;
-    const at = now();
-    const opened = withEvent(
-      {
-        ...t,
-        status: "disputed",
-        dispute: {
-          reason,
-          openedBy: as,
-          at,
-          messages: [
-            { id: uid("m_"), at, by: as, text: details || reason },
-            {
-              id: uid("m_"),
-              at,
-              by: "alarina",
-              text: "We've paused the payment and opened a case. Both parties can add evidence here, and a reviewer will respond within 2 business days.",
-            },
-          ],
-        },
-      },
-      as,
-      `Opened a dispute: ${reason}.`,
-    );
-    return withEvent(opened, "alarina", "Payment is on hold while the dispute is reviewed.");
-  });
-}
-
-export function addDisputeMessage(id: string, as: Role, text: string) {
-  update(id, (t) =>
-    !t.dispute
-      ? t
-      : {
-          ...t,
-          dispute: {
-            ...t.dispute,
-            messages: [
-              ...t.dispute.messages,
-              { id: uid("m_"), at: now(), by: as, text },
-            ],
-          },
-        },
-  );
-}
-
-/** Demo only: plays the part of the Alarina reviewer. */
-export function resolveDispute(id: string, outcome: "released" | "refunded") {
-  update(id, (t) => {
-    if (!t.dispute) return t;
-    const text =
-      outcome === "released"
-        ? `Dispute resolved in the seller's favour. Released ${formatNaira(t.amount)} to ${t.sellerName} (simulated).`
-        : `Dispute resolved in the buyer's favour. Refunded ${formatNaira(t.amount)} to ${t.buyerName} (simulated).`;
-    return withEvent(
-      {
-        ...t,
-        status: outcome === "released" ? "completed" : "cancelled",
-        dispute: {
-          ...t.dispute,
-          outcome,
-          messages: [
-            ...t.dispute.messages,
-            { id: uid("m_"), at: now(), by: "alarina", text },
-          ],
-        },
-      },
-      "alarina",
-      text,
-    );
-  });
-}
-
-export function cancelTransaction(id: string, as: Role) {
-  update(id, (t) =>
-    t.status !== "negotiating" && t.status !== "awaiting_payment"
-      ? t
-      : withEvent({ ...t, status: "cancelled" }, as, "Cancelled the transaction before payment."),
-  );
+/** Runs the rule for a move and saves the result, unless the rule refuses. */
+export function moveTransaction(id: string, as: Role | "admin", move: Move): RuleResult {
+  const deals = transactionStore.get();
+  const deal = deals.find((t) => t.id === id);
+  if (!deal) return { ok: false, error: "We couldn't find that deal." };
+  const result = rules.makeMove(deal, as, move, context());
+  if (result.ok) transactionStore.set(deals.map((t) => (t.id === id ? result.deal : t)));
+  return result;
 }
 
 /* ---------- seed data ---------- */
@@ -486,6 +167,7 @@ function seedTransactions(): Transaction[] {
       sellerName: "Studio North",
       createdBy: "buyer",
       amount: 250000,
+      fee: 3750,
       days: 14,
       status: "in_progress",
       createdAt: daysAgo(6),
@@ -509,6 +191,7 @@ function seedTransactions(): Transaction[] {
       sellerName: "Tunde Bakare",
       createdBy: "seller",
       amount: 1150000,
+      fee: 17250,
       days: 3,
       status: "negotiating",
       createdAt: daysAgo(1),
@@ -531,10 +214,12 @@ function seedTransactions(): Transaction[] {
       sellerName: "Alex Morgan",
       createdBy: "buyer",
       amount: 85000,
+      fee: 1275,
       days: 7,
       status: "completed",
       createdAt: daysAgo(20),
       deliveryNote: "Final files shared via Google Drive link in chat.",
+      deliveredAt: daysAgo(13),
       offers: [
         { id: "o_g1", by: "buyer", amount: 85000, days: 7, note: "", status: "accepted", at: daysAgo(20) },
       ],
